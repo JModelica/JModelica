@@ -662,6 +662,7 @@ Compiler/build/flex-temp/
 build_log*.txt
 # Allow Modelica model files in examples directory
 !examples/**/*.mo
+!tools/bundle_tests/*.mo
 Compiler/options_compile_log_ps.txt
 
 # Allow build scripts

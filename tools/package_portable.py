@@ -2,41 +2,34 @@
 """Assemble a self-contained, relocatable JModelica bundle.
 
 The result is one archive per (operating system, architecture) that unpacks and
-runs with no installation step, no system JDK, and no system Sundials — every
-dependency the platform does not already guarantee is inside it.
-
-What "portable" can and cannot mean here
-----------------------------------------
-JModelica is not one program. It is a Java compiler, a C runtime library that
-generated model code links against, and a Python driver on top of both. There is
-no single-executable form of that, and a tool claiming to produce one would be
-shipping something else. What is achievable, and what this produces, is a
-*hermetic directory tree* that can be copied anywhere on a matching platform and
-run:
+runs with no installation step, no system JDK, and no system Sundials or LAPACK:
 
     jmodelica-2.15-linux-x86_64/
       bin/jmodelica            launcher, resolves its own root at runtime
       runtime/                 minimal JRE built by jlink from the build JDK
       lib/                     compiler jars
-      lib/native/              libjmi and the solver libraries it links
-      python/                  pymodelica, pyjmi and their pure-Python deps
-      MSL/                     Modelica Standard Library
+      lib/RuntimeLibrary/      static libraries every FMU is linked with
+      include/, Makefiles/     what the generated C is compiled with
+      CodeGenTemplates/
+      ThirdParty/              Sundials, cminpack, FMI headers and the Modelica
+                               Standard Library
+      mingw/                   C compiler (Windows only)
 
-The one thing the host must still provide is a C compiler, because compiling a
-Modelica model to an FMU means compiling generated C. That is inherent to how
-JModelica works, not a packaging shortfall.
+This tree is what JMODELICA_HOME points at, and is the CMake install tree plus
+the Java parts.
+
+Compiling a Modelica model to an FMU means compiling generated C, so a C
+compiler and make are needed. Linux and macOS have a standard one to install;
+Windows does not, so the Windows bundle carries its own.
 
 Usage
 -----
-    python tools/package_portable.py \
-        --build-dir build \
-        --compiler-dir Compiler/build/libs \
-        --version 2.15 \
-        --output dist
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build && cmake --install build
+    (cd Compiler && ./gradlew assemble)
+    python tools/package_portable.py --version 2.15
 
-Requires a completed build. It verifies what it is given rather than assuming:
-a missing runtime library or an empty jar directory is an error, not a warning,
-because an archive that unpacks into a broken tree is worse than no archive.
+tools/check_bundle.py then checks that the result works.
 """
 
 from __future__ import annotations
@@ -52,24 +45,9 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-# Modules the compiler and the launcher need. Kept explicit rather than using
-# --add-modules ALL-MODULE-PATH so the runtime stays small and its contents are
-# reviewable.
-JLINK_MODULES = [
-    "java.base",
-    "java.desktop",
-    "java.logging",
-    "java.management",
-    "java.naming",
-    "java.scripting",
-    "java.sql",
-    "java.xml",
-    "jdk.crypto.ec",
-    "jdk.unsupported",
-    "jdk.zipfs",
-]
-
-NATIVE_LIB_SUFFIXES = (".so", ".dylib", ".dll", ".a", ".lib")
+# From `jdeps --print-module-deps` on Compiler.jar, plus the zip file system,
+# which is loaded by name.
+JLINK_MODULES = ["java.base", "java.desktop", "jdk.zipfs"]
 
 
 def normalised_arch() -> str:
@@ -140,30 +118,6 @@ def copy_tree(source: Path, destination: Path, *, description: str) -> int:
     return sum(1 for _ in destination.rglob("*") if _.is_file())
 
 
-def collect_native_libraries(build_dir: Path, destination: Path) -> int:
-    """Copy built shared and static libraries out of the CMake build tree.
-
-    Symlinks are resolved rather than copied: a versioned ``.so.6 -> .so.6.1.0``
-    chain is meaningless once the tree is relocated, and AGENTS.md forbids
-    shipping symlinks that point outside their own tree.
-    """
-    destination.mkdir(parents=True, exist_ok=True)
-    count = 0
-    for path in build_dir.rglob("*"):
-        if not path.is_file():
-            continue
-        if path.suffix not in NATIVE_LIB_SUFFIXES:
-            continue
-        if "CMakeFiles" in path.parts:
-            continue
-        target = destination / path.name
-        if target.exists():
-            continue
-        shutil.copy2(path.resolve(), target)
-        count += 1
-    return count
-
-
 LAUNCHER_SH = """#!/bin/sh
 # JModelica launcher. Resolves its own installation root so the bundle can be
 # unpacked anywhere; nothing here is baked in at build time.
@@ -185,24 +139,19 @@ export JMODELICA_HOME
 JAVA_HOME=$JMODELICA_HOME/runtime
 export JAVA_HOME
 
-PYTHONPATH=$JMODELICA_HOME/python${PYTHONPATH:+:$PYTHONPATH}
-export PYTHONPATH
-
-MODELICAPATH=$JMODELICA_HOME/MSL${MODELICAPATH:+:$MODELICAPATH}
+MODELICAPATH=$JMODELICA_HOME/ThirdParty/MSL${MODELICAPATH:+:$MODELICAPATH}
 export MODELICAPATH
 
-case $(uname -s) in
-    Darwin)
-        DYLD_LIBRARY_PATH=$JMODELICA_HOME/lib/native${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}
-        export DYLD_LIBRARY_PATH
-        ;;
-    *)
-        LD_LIBRARY_PATH=$JMODELICA_HOME/lib/native${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-        export LD_LIBRARY_PATH
-        ;;
-esac
+if [ "${1:-}" = --version ]; then
+    cat "$JMODELICA_HOME/version.txt"
+    exit 0
+fi
 
-exec "$JAVA_HOME/bin/java" -cp "$JMODELICA_HOME/lib/*" \\
+# The stack is for deeply nested models. JMODELICA_JAVA_OPTS comes last so that
+# it can override this, or raise the heap limit with -Xmx.
+# shellcheck disable=SC2086 # the options are meant to be split
+exec "$JAVA_HOME/bin/java" -Xss32m ${JMODELICA_JAVA_OPTS:-} \\
+    -cp "$JMODELICA_HOME/lib/*" \\
     org.jmodelica.modelica.compiler.ModelicaCompiler "$@"
 """
 
@@ -213,12 +162,19 @@ setlocal
 
 for %%I in ("%~dp0..") do set "JMODELICA_HOME=%%~fI"
 set "JAVA_HOME=%JMODELICA_HOME%\\runtime"
-set "PYTHONPATH=%JMODELICA_HOME%\\python;%PYTHONPATH%"
-set "MODELICAPATH=%JMODELICA_HOME%\\MSL;%MODELICAPATH%"
-rem Windows resolves DLLs from PATH, not from a dedicated library variable.
-set "PATH=%JMODELICA_HOME%\\lib\\native;%PATH%"
+set "MODELICAPATH=%JMODELICA_HOME%\\ThirdParty\\MSL;%MODELICAPATH%"
 
-"%JAVA_HOME%\\bin\\java.exe" -cp "%JMODELICA_HOME%\\lib\\*" ^
+if "%~1"=="--version" (
+    type "%JMODELICA_HOME%\\version.txt"
+    exit /b 0
+)
+
+rem The bundled C compiler, unless MINGW_HOME chooses another. GCC finds its own
+rem DLLs through PATH.
+if not defined MINGW_HOME if exist "%JMODELICA_HOME%\\mingw\\bin\\gcc.exe" set "MINGW_HOME=%JMODELICA_HOME%\\mingw"
+if defined MINGW_HOME set "PATH=%MINGW_HOME%\\bin;%PATH%"
+
+"%JAVA_HOME%\\bin\\java.exe" -Xss32m %JMODELICA_JAVA_OPTS% -cp "%JMODELICA_HOME%\\lib\\*" ^
     org.jmodelica.modelica.compiler.ModelicaCompiler %*
 """
 
@@ -264,10 +220,12 @@ def sha256(path: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build-dir", type=Path, default=Path("build"))
-    parser.add_argument("--compiler-dir", type=Path, default=Path("Compiler/build/libs"))
-    parser.add_argument("--python-dir", type=Path, default=Path("Python/src"))
-    parser.add_argument("--msl-dir", type=Path, default=Path("ThirdParty/MSL"))
+    parser.add_argument("--home", type=Path, default=Path("build/install"),
+                        help="the CMake install tree (default: build/install)")
+    parser.add_argument("--compiler-dir", type=Path, default=Path("Compiler/build/libs"),
+                        help="where the compiler jars are")
+    parser.add_argument("--mingw-dir", type=Path, default=None,
+                        help="a MinGW-w64 toolchain to include (Windows)")
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", type=Path, default=Path("dist"))
     parser.add_argument(
@@ -288,7 +246,16 @@ def main() -> int:
     staging = (args.staging or args.output / "staging") / name
     if staging.exists():
         shutil.rmtree(staging)
-    staging.mkdir(parents=True)
+
+    print("Collecting the runtime library...")
+    if not (args.home / "lib" / "RuntimeLibrary").is_dir():
+        raise SystemExit(
+            f"No runtime library in {args.home}. Build and install it first:\n"
+            f"    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release\n"
+            f"    cmake --build build && cmake --install build"
+        )
+    count = copy_tree(args.home, staging, description="CMake install tree")
+    print(f"  {count} file(s)")
 
     print("Building the Java runtime with jlink...")
     build_runtime(staging / "runtime")
@@ -306,32 +273,12 @@ def main() -> int:
         shutil.copy2(jar, lib / jar.name)
     print(f"  {len(jars)} jar(s)")
 
-    print("Collecting the native libraries...")
-    native_count = collect_native_libraries(args.build_dir, lib / "native")
-    if native_count == 0:
-        raise SystemExit(
-            f"No native libraries under {args.build_dir}. Build the runtime "
-            f"library first:\n"
-            f"    cmake -S . -B build && cmake --build build\n"
-            f"Shipping a bundle without libjmi would produce a compiler that "
-            f"cannot link the model code it generates."
-        )
-    print(f"  {native_count} librar(y/ies)")
-
-    print("Collecting the Python interface...")
-    python_files = copy_tree(
-        args.python_dir, staging / "python", description="Python source"
-    )
-    print(f"  {python_files} file(s)")
-
-    if args.msl_dir.is_dir():
-        print("Collecting the Modelica Standard Library...")
-        msl_files = copy_tree(
-            args.msl_dir, staging / "MSL", description="Modelica Standard Library"
-        )
-        print(f"  {msl_files} file(s)")
-    else:
-        print(f"  skipped: {args.msl_dir} not present")
+    if args.mingw_dir is not None:
+        print("Collecting the C compiler...")
+        if not (args.mingw_dir / "bin" / "gcc.exe").is_file():
+            raise SystemExit(f"No bin/gcc.exe in {args.mingw_dir}")
+        count = copy_tree(args.mingw_dir, staging / "mingw", description="MinGW-w64")
+        print(f"  {count} file(s)")
 
     print("Writing the launchers...")
     write_launchers(staging)
@@ -341,6 +288,15 @@ def main() -> int:
         if source.is_file():
             shutil.copy2(source, staging / filename)
 
+    # Read by the compiler, which writes it into every FMU.
+    (staging / "version.txt").write_text(f"{args.version}\n", encoding="utf-8")
+
+    needs = (
+        "Includes a MinGW-w64 C compiler, so nothing else is needed."
+        if args.mingw_dir is not None
+        else "Needs a C/C++ compiler and make on the PATH, because compiling a\n"
+             "Modelica model to an FMU compiles generated C."
+    )
     (staging / "BUNDLE-INFO.txt").write_text(
         f"JModelica {args.version}\n"
         f"Platform: {target_os}-{target_arch}\n"
@@ -349,9 +305,7 @@ def main() -> int:
         f"\n"
         f"Relocatable: unpack anywhere and run bin/jmodelica.\n"
         f"\n"
-        f"The host must provide a C compiler. Compiling a Modelica model to an\n"
-        f"FMU means compiling generated C source, so a toolchain is required at\n"
-        f"model-compile time. Everything else is inside this directory.\n",
+        f"{needs}\n",
         encoding="utf-8",
     )
 

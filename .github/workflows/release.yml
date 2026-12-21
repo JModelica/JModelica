@@ -1,23 +1,10 @@
 name: Release
 
-# Builds portable, self-contained JModelica bundles and publishes them.
+# Builds the portable bundles, checks that each one works, and drafts a release
+# with them. The building and checking is in bundle.yml, which every pull request
+# runs too.
 #
-# One archive per platform. Each unpacks anywhere and runs without installing a
-# JDK, a Modelica library, or a solver package: tools/package_portable.py builds
-# a minimal Java runtime with jlink and puts the compiler, the native runtime
-# libraries and the Python interface beside it. The only thing the host must
-# still supply is a C compiler, because turning a Modelica model into an FMU
-# means compiling generated C.
-#
-# jlink emits a runtime for the architecture of the JDK that runs it, so every
-# platform is built natively. Nothing is cross-compiled and nothing is emulated,
-# which is also what makes these builds a genuine portability test.
-#
-# Status: the bundles cannot be produced until the build succeeds — see
-# AGENTS.md section 3. The jlink stage works today; the compiler and runtime
-# stages are what the modernization work is for. Container images, which are
-# produced by docker.yml, are the working multi-architecture artifact in the
-# meantime.
+# The release is a draft: publishing it is a person's decision.
 
 on:
   push:
@@ -34,6 +21,48 @@ on:
         required: true
         type: string
       publish:
+        description: 'Attach the archives to a GitHub release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - id: version
+        env:
+          REQUESTED: ${{ inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${REQUESTED#v}"
+          # It ends up in file names and in shell commands.
+          if ! [[ "${version}" =~ ^[0-9][0-9A-Za-z.+-]*$ ]]; then
+            echo "::error::'${version}' is not a version number"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${REQUESTED}" >> "$GITHUB_OUTPUT"
+
+  bundles:
+    name: Bundle
+    needs: version
+    uses: ./.github/workflows/bundle.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  publish:
         description: 'Attach the archives to a GitHub release'
         required: false
         default: false
@@ -197,8 +226,10 @@ jobs:
 
   publish:
     name: Publish
-    needs: bundle
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+    needs: [version, bundles]
+    # A release must have every platform. `needs` alone would also hold back on a
+    # tag; the condition only keeps a trial run from publishing.
+    if: startsWith(github.ref, 'refs/tags/') || inputs.publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -225,39 +256,57 @@ jobs:
       - name: Attest the archives
         uses: actions/attest-build-provenance@v3
         with:
-          subject-path: 'dist/*.tar.gz,dist/*.zip'
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
 
       - name: Create the release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: JModelica ${{ needs.version.outputs.version }}
+          prerelease: ${{ contains(needs.version.outputs.version, '-') }}
           files: |
             dist/*.tar.gz
             dist/*.zip
             dist/SHA256SUMS
+          fail_on_unmatched_files: true
           generate_release_notes: true
           draft: true
           body: |
             ## Portable bundles
 
-            Each archive is self-contained: it carries its own Java runtime, the
-            compiler, the native runtime libraries and the Python interface.
-            Unpack it anywhere and run `bin/jmodelica`. No installation, no
-            system JDK, no system Sundials.
-
-            The host must provide a C compiler — compiling a Modelica model to
-            an FMU compiles generated C source.
-
-            ## Container image
-
-            Architecture-independent; `docker` selects the right one for the host:
+            Unpack the archive for your platform anywhere and run it. There is
+            nothing to install: the bundle has its own Java runtime, solvers,
+            LAPACK and the Modelica Standard Library.
 
             ```
-            docker pull ghcr.io/jmodelica/jmodelica:${{ github.ref_name }}
+            bin/jmodelica -target=cs -version=2.0 -out=. MyModel.mo MyModel
             ```
+
+            The result, `MyModel.fmu`, runs in any tool that supports FMI, for
+            example `fmpy simulate MyModel.fmu`.
+
+            | Platform | Also needed |
+            |---|---|
+            | Linux, x86-64 and arm64 (glibc 2.28 or later) | GCC (`gcc` and `g++`) and `make` |
+            | macOS 11 or later, Apple silicon and Intel | Xcode command line tools: `xcode-select --install` |
+            | Windows 10 or later, x86-64 | nothing, a C compiler is included |
+
+            The Windows bundle also runs on Windows on Arm, where it produces
+            x86-64 FMUs.
+
+            Before publication, every bundle compiled a set of Modelica models
+            on its own platform. The FMUs were simulated with FMPy and the
+            results compared with known solutions.
+
+            **Not included yet:** the Python packages (`pymodelica`, `pyjmi`) and
+            Optimica.
 
             ## Verifying a download
 
             ```
-            sha256sum -c SHA256SUMS
-            gh attestation verify jmodelica-*.tar.gz --repo ${{ github.repository }}
+            sha256sum --ignore-missing -c SHA256SUMS
+            gh attestation verify <archive> --repo ${{ github.repository }}
             ```

@@ -1,0 +1,245 @@
+name: Bundles
+
+# Builds the portable bundle for every platform and checks that each one works:
+# it unpacks the archive somewhere else, compiles Modelica models to FMUs with
+# it, simulates those with an independent FMI tool, and compares the results
+# with known solutions. See tools/check_bundle.py.
+#
+# Called by ci.yml for every pull request and by release.yml for a release, so
+# what is released was built and checked in the same way as what was reviewed.
+#
+# Everything is built on the platform it is for. jlink can only produce a Java
+# runtime for the platform it runs on, and running the result needs the real
+# hardware anyway.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Version string for the archives'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # The Java compiler. The jars are the same everywhere, so build them once.
+  # ---------------------------------------------------------------------------
+  compiler:
+    name: Compiler jars
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        working-directory: Compiler
+        run: ./gradlew --no-daemon assemble
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compiler-jars
+          path: Compiler/build/libs/*.jar
+          if-no-files-found: error
+
+  bundle:
+    name: ${{ matrix.label }}
+    needs: compiler
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,    label: linux-x86_64 }
+          - { os: ubuntu-24.04-arm, label: linux-aarch64 }
+          - { os: macos-latest,     label: macos-aarch64 }
+          - { os: macos-15-intel,   label: macos-x86_64 }
+          - { os: windows-latest,   label: windows-x86_64 }
+    env:
+      # The oldest macOS the libraries may be linked on.
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v6
+        with:
+          # A full JDK, not a JRE: jlink ships with the JDK only.
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: compiler-jars
+          path: Compiler/build/libs
+
+      # -- the C runtime --------------------------------------------------------
+
+      - name: Build and test the runtime (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          # In a manylinux container rather than on the runner, for its old
+          # glibc. The static libraries are linked on the user's machine, and
+          # ones compiled against a newer glibc can refer to symbols that an
+          # older one does not have.
+          docker run --rm -v "$PWD:/src" -w /src \
+            "quay.io/pypa/manylinux_2_28_$(uname -m)" bash -euo pipefail -c '
+              cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+              cmake --build build --parallel
+              ctest --test-dir build --output-on-failure --no-tests=error
+              cmake --install build
+              chown -R '"$(id -u):$(id -g)"' build'
+
+      - name: Install build dependencies (macOS)
+        if: runner.os == 'macOS'
+        # For gfortran, which builds BLAS and LAPACK. The C code is compiled by
+        # Apple's compiler, as the FMUs will be.
+        run: command -v gfortran || brew install --quiet gcc
+
+      - name: Build and test the runtime (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure --no-tests=error
+          cmake --install build
+
+      - name: Install MinGW-w64 (Windows)
+        if: runner.os == 'Windows'
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            pacman-contrib
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-make
+
+      - name: Build and test the runtime (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure --no-tests=error
+          cmake --install build
+
+      - name: Collect the C compiler to ship (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          # Exactly the files of the compiler, make, and what they depend on;
+          # not the Fortran compiler, which is only needed to build LAPACK.
+          for package in gcc make; do
+            pactree -lu "mingw-w64-ucrt-x86_64-${package}"
+          done | sort -u > packages.txt
+          cat packages.txt
+          xargs pacman -Qlq < packages.txt \
+            | grep -E '^/ucrt64/(bin|lib|include|share/licenses)/.*[^/]$' \
+            | sort -u > files.txt
+          mkdir -p toolchain
+          tar -C / -cf - --files-from=<(sed 's|^/||' files.txt) | tar -C toolchain -xf -
+          xargs pacman -Q < packages.txt > toolchain/ucrt64/PACKAGES.txt
+          echo 'Sources: https://packages.msys2.org/' >> toolchain/ucrt64/PACKAGES.txt
+          du -sh toolchain
+
+      # -- the bundle -----------------------------------------------------------
+
+      - name: Assemble the bundle
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "${RUNNER_OS}" = Windows ]; then
+            args+=(--mingw-dir toolchain/ucrt64)
+          fi
+          python tools/package_portable.py --version "${VERSION}" "${args[@]}"
+
+      - name: Check that it works
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet fmpy==0.3.32
+          # Unpack to a directory unrelated to the build tree, with a space in
+          # its name, and hide the build tree. A bundle that only works where it
+          # was built is not portable.
+          workdir="${RUNNER_TEMP}/some where"
+          mkdir -p "${workdir}"
+          python - "${workdir}" <<'EOF'
+          import glob, shutil, sys
+          archive, = glob.glob("dist/*.tar.gz") + glob.glob("dist/*.zip")
+          shutil.unpack_archive(archive, sys.argv[1])
+          EOF
+          mv build build.hidden
+          python tools/check_bundle.py "${workdir}"/jmodelica-*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jmodelica-${{ matrix.label }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # The claims about platforms other than the one a bundle was built on.
+  # ---------------------------------------------------------------------------
+  old-linux:
+    name: linux-x86_64 on Debian 11
+    needs: bundle
+    runs-on: ubuntu-latest
+    # glibc 2.31 and GCC 10, against the runner's 2.39 and 13.
+    container: python:3.11-bullseye
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: jmodelica-linux-x86_64
+          path: dist
+      - run: |
+          set -eu
+          pip install --quiet fmpy==0.3.32
+          mkdir /opt/jm && tar -xzf dist/*.tar.gz -C /opt/jm
+          python tools/check_bundle.py /opt/jm/jmodelica-*
+
+  windows-arm:
+    name: windows-x86_64 on Windows arm64
+    needs: bundle
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          # The FMU is an x86-64 DLL, so the tool that loads it has to be too.
+          architecture: x64
+      - uses: actions/download-artifact@v8
+        with:
+          name: jmodelica-windows-x86_64
+          path: dist
+      - shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet fmpy==0.3.32
+          mkdir -p "${RUNNER_TEMP}/jm"
+          python -c 'import glob,shutil,sys; shutil.unpack_archive(glob.glob("dist/*.zip")[0], sys.argv[1])' "${RUNNER_TEMP}/jm"
+          python tools/check_bundle.py "${RUNNER_TEMP}"/jm/jmodelica-*

@@ -162,9 +162,12 @@ jobs:
           echo 'Sources: https://packages.msys2.org/' >> toolchain/ucrt64/PACKAGES.txt
           du -sh toolchain
           # Prove that the copy is complete, without the original in reach.
-          mkdir -p 'moved here' && mv toolchain/ucrt64 'moved here/mingw'
+          # It must keep the name ucrt64: GCC looks for its headers in there.
+          mkdir -p 'moved here' && mv toolchain/ucrt64 'moved here/'
           printf '#include <stdio.h>\n#include <vector>\nint main() { std::vector<int> v(3); printf("%%d\\n", (int) v.size()); }\n' > try.cpp
-          env PATH="$PWD/moved here/mingw/bin:/usr/bin" 'moved here/mingw/bin/g++' -static try.cpp -o try.exe
+          export PATH="$PWD/moved here/ucrt64/bin:/usr/bin"
+          g++ -print-sysroot
+          g++ -static try.cpp -o try.exe
           test "$(./try.exe | tr -d '\r')" = 3
 
       # -- the bundle -----------------------------------------------------------
@@ -177,7 +180,7 @@ jobs:
           set -euo pipefail
           args=()
           if [ "${RUNNER_OS}" = Windows ]; then
-            args+=(--mingw-dir 'moved here/mingw')
+            args+=(--mingw-dir 'moved here/ucrt64')
           fi
           python tools/package_portable.py --version "${VERSION}" "${args[@]}"
 

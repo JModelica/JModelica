@@ -90,7 +90,7 @@ public class GccCompilerDelegator extends CCompilerDelegator {
         if (mingwHome != null && !mingwHome.isEmpty()) {
             return new File(mingwHome, "bin");
         }
-        File shipped = new File(getJMHome(), "mingw/bin");
+        File shipped = new File(getJMHome(), "ucrt64/bin");
         if (shipped.isDirectory()) {
             return shipped;
         }
@@ -140,7 +140,7 @@ vars.put("EXT_LIBS", varFromList(ext_libs) != null ?
         if (platform.startsWith("win")) {
             File mingw_bin = getMinGWBin();
             vars.put("CC", new File(mingw_bin, "gcc").getPath());
-vars.put("CXX", new File(mingw_bin, "g++").getPath());
+            vars.put("CXX", new File(mingw_bin, "g++").getPath());
             vars.put("AR", new File(mingw_bin, "ar").getPath());
         }
     }

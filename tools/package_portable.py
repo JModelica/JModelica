@@ -13,7 +13,7 @@ runs with no installation step, no system JDK, and no system Sundials or LAPACK:
       CodeGenTemplates/
       ThirdParty/              Sundials, cminpack, FMI headers and the Modelica
                                Standard Library
-      mingw/                   C compiler (Windows only)
+      ucrt64/                  C compiler (Windows only)
 
 This tree is what JMODELICA_HOME points at, and is the CMake install tree plus
 the Java parts.
@@ -171,7 +171,7 @@ if "%~1"=="--version" (
 
 rem The bundled C compiler, unless MINGW_HOME chooses another. GCC finds its own
 rem DLLs through PATH.
-if not defined MINGW_HOME if exist "%JMODELICA_HOME%\\mingw\\bin\\gcc.exe" set "MINGW_HOME=%JMODELICA_HOME%\\mingw"
+if not defined MINGW_HOME if exist "%JMODELICA_HOME%\\ucrt64\\bin\\gcc.exe" set "MINGW_HOME=%JMODELICA_HOME%\\ucrt64"
 if defined MINGW_HOME set "PATH=%MINGW_HOME%\\bin;%PATH%"
 
 "%JAVA_HOME%\\bin\\java.exe" -Xss32m %JMODELICA_JAVA_OPTS% -cp "%JMODELICA_HOME%\\lib\\*" ^
@@ -277,7 +277,9 @@ def main() -> int:
         print("Collecting the C compiler...")
         if not (args.mingw_dir / "bin" / "gcc.exe").is_file():
             raise SystemExit(f"No bin/gcc.exe in {args.mingw_dir}")
-        count = copy_tree(args.mingw_dir, staging / "mingw", description="MinGW-w64")
+        # MSYS2's GCC finds its headers wherever it is moved to, but only in a
+        # directory with the name it was built for.
+        count = copy_tree(args.mingw_dir, staging / "ucrt64", description="MinGW-w64")
         print(f"  {count} file(s)")
 
     print("Writing the launchers...")

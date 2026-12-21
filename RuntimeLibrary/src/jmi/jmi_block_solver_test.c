@@ -60,7 +60,8 @@ typedef struct switch_state_t {
     double b;
 } switch_state_t;
 
-int f(switch_state_t *sw, double* x, double* res, int evaluation_mode) {
+int f(void* problem_data, double* x, double* res, int evaluation_mode) {
+   switch_state_t* sw = (switch_state_t*)problem_data;
    if (evaluation_mode == JMI_BLOCK_NOMINAL) {
        x[0] = 10;
     } else if (evaluation_mode == JMI_BLOCK_MIN) {
@@ -91,7 +92,8 @@ int f(switch_state_t *sw, double* x, double* res, int evaluation_mode) {
     return 0;
 }
 
-jmi_block_solver_status_t update_discrete_variables(switch_state_t *sw, int* non_reals_changed_flag) {
+jmi_block_solver_status_t update_discrete_variables(void* problem_data, int* non_reals_changed_flag) {
+    switch_state_t* sw = (switch_state_t*)problem_data;
     switch_state_t sw_old;
     sw_old = *sw;
     sw->sw[0] = (sw->x < -1);
@@ -102,7 +104,7 @@ jmi_block_solver_status_t update_discrete_variables(switch_state_t *sw, int* non
     return jmi_block_solver_status_success;
 }
 
-int main() {
+int main(void) {
     jmi_block_solver_t* block_solver;
     jmi_block_solver_options_t options;
     jmi_block_solver_callbacks_t solver_callbacks;

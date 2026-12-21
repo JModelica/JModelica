@@ -8,11 +8,6 @@
 #if __has_include(<sundials/sundials_version.h>)
 #include <sundials/sundials_version.h>
 #endif
-#else
-/* Fallback if __has_include is not available (e.g. old GCC), assume header exists if version >= 2.7.0 */
-/* For safety, we can try including it. If it fails on very old Sundials, this might be an issue.
-   But we are targeting modern stack. */
-#include <sundials/sundials_version.h>
 #endif
 
 #if SUNDIALS_VERSION_MAJOR >= 7
@@ -22,7 +17,6 @@ typedef double realtype;
 /* Define DlsMat for compatibility with newer Sundials versions (which removed it) */
 #ifndef JMI_SUNDIALS_COMPAT_DLSMAT
 #define JMI_SUNDIALS_COMPAT_DLSMAT
-#pragma message "Defining DlsMat manually"
 
 /*
  * ==================================================================
@@ -62,7 +56,36 @@ typedef struct _DlsMat {
 #endif /* JMI_SUNDIALS_COMPAT_DLSMAT */
 #else
 #include <sundials/sundials_direct.h>
-/* Ensure DlsMat is defined properly if not done by sundials_direct.h (unlikely for < 7) */
+#include <sundials/sundials_dense.h>
+#endif
+
+#if !defined(SUNDIALS_VERSION_MAJOR) || SUNDIALS_VERSION_MAJOR < 6
+/*
+ * Sundials 2.7, which is vendored in ThirdParty/Sundials and is what JModelica
+ * is built with by default. The runtime is written with the Sundials 6 names;
+ * these map them back. There is no SUNContext before version 6, so the context
+ * argument is dropped.
+ */
+#include <cvode/cvode.h>
+#include <cvode/cvode_dense.h>
+#include <nvector/nvector_serial.h>
+
+#define SUNDlsMat_NewDenseMat   NewDenseMat
+#define SUNDlsMat_DestroyMat    DestroyMat
+#define SUNDlsMat_SetToZero     SetToZero
+#define SUNDlsMat_DenseCopy     DenseCopy
+#define SUNDlsMat_DenseGETRF    DenseGETRF
+#define SUNDlsMat_DenseGETRS    DenseGETRS
+
+#define N_VNew_Serial(n, ctx)          N_VNew_Serial(n)
+#define N_VNewEmpty_Serial(n, ctx)     N_VNewEmpty_Serial(n)
+#define N_VMake_Serial(n, data, ctx)   N_VMake_Serial(n, data)
+#define KINCreate(ctx)                 KINCreate()
+
+/* KINSOL 2.7 only calls the linear solver's setup function if told it has one. */
+#define JMI_KIN_HAS_LSETUP(kin_mem)    ((kin_mem)->kin_setupNonNull = TRUE)
+#else
+#define JMI_KIN_HAS_LSETUP(kin_mem)    ((void) 0)
 #endif
 
 
@@ -104,8 +127,8 @@ extern "C" {
 
 #if SUNDIALS_VERSION_MAJOR >= 6
 /* Initialize/Free global SUNContext */
-void jmi_sundials_init_context();
-void jmi_sundials_free_context();
+void jmi_sundials_init_context(void);
+void jmi_sundials_free_context(void);
 
 /* Global SUNContext (needed for macros) */
 #include <sundials/sundials_context.h>

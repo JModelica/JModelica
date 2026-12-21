@@ -2404,7 +2404,7 @@ int jmi_kinsol_solver_new(jmi_kinsol_solver_t** solver_ptr, jmi_block_solver_t* 
     /*Attach linear solver*/
     kin_mem->kin_lsetup = jmi_kin_lsetup;
     kin_mem->kin_lsolve = jmi_kin_lsolve;
-    /* kin_mem->kin_setupNonNull = TRUE; */ /* Removed in Sundials 6.x */
+    JMI_KIN_HAS_LSETUP(kin_mem);
     kin_mem->kin_inexact_ls = FALSE;
     /*End linear solver*/
     

@@ -162,31 +162,9 @@ if(WIN32)
 endif()
 add_definitions(-DJMI_INCLUDE_MINPACK)
 
-# Warning and code-generation flags shared by the three libraries below.
-#
-# -msse2 -mfpmath=sse is not an optimisation request. It exists to stop 32-bit
-# x86 evaluating doubles in the x87 unit's 80-bit registers, which makes the
-# solvers' floating-point results depend on when the compiler happens to spill a
-# register. On x86-64 SSE2 is already the ABI default, and on every other
-# architecture the flags do not exist: clang on arm64 macOS rejects them with
-# "unsupported option '-msse2'", and gcc on arm64 Linux with "unrecognized
-# command-line option". Both failures killed the Runtime (C) job and the
-# linux/arm64 container build. Gate them on the processor rather than dropping
-# them, because 32-bit x86 still needs them.
-if(NOT MSVC)
-    set(JMI_C_FLAGS "-Wall -g -std=c89 -pedantic -Werror -Wno-long-long -O2")
-    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(i.86|x86|x86_64|amd64|AMD64)$")
-        set(JMI_C_FLAGS "${JMI_C_FLAGS} -msse2 -mfpmath=sse")
-    else()
-        message(STATUS
-            "Not an x86 target (${CMAKE_SYSTEM_PROCESSOR}); "
-            "omitting -msse2 -mfpmath=sse")
-    endif()
-endif()
-
 OPTION(BUILD_BLOCK_SOLVER_LIB "Build the block solver library" ON)
 if (${BUILD_BLOCK_SOLVER_LIB})
-    add_library(jmi_block_solver SHARED ${JMIBlockSources})
+    add_library(jmi_block_solver STATIC ${JMIBlockSources})
     if(NOT MSVC)
         set_target_properties(jmi_block_solver PROPERTIES COMPILE_FLAGS "${JMI_C_FLAGS}")
     endif()
@@ -197,30 +175,30 @@ if (${BUILD_BLOCK_SOLVER_LIB})
         LIBRARY DESTINATION "${RTLIB_LIB_DIR}"
         ARCHIVE DESTINATION "${RTLIB_LIB_DIR}")
     
-    if(JMI_SUNDIALS AND JMI_LAPACK AND JMI_MINPACK)
+    if(JMI_SOLVER_LIBRARIES)
         add_executable(jmi_block_solver_test jmi_block_solver_test.c)
-        target_link_libraries(jmi_block_solver_test jmi_block_solver ${JMI_SUNDIALS} ${JMI_LAPACK} ${JMI_MINPACK})
+        target_link_libraries(jmi_block_solver_test jmi_block_solver ${JMI_SOLVER_LIBRARIES})
         add_test(NAME jmi_block_solver_test COMMAND jmi_block_solver_test)
     endif()
 endif()
 
 OPTION(BUILD_ODE_SOLVER_LIB "Build the ode solver library" ON)
 if (${BUILD_ODE_SOLVER_LIB})
-    add_library(jmi_ode_solver SHARED ${JMIODESolverSources})
+    add_library(jmi_ode_solver STATIC ${JMIODESolverSources})
     if(NOT MSVC)
         set_target_properties(jmi_ode_solver PROPERTIES COMPILE_FLAGS "${JMI_C_FLAGS}")
     endif()
     
-    if(JMI_SUNDIALS)
+    if(JMI_SOLVER_LIBRARIES)
         add_executable(jmi_ode_solver_test jmi_ode_solver_test.c)
-        target_link_libraries(jmi_ode_solver_test jmi_ode_solver ${JMI_SUNDIALS})
+        target_link_libraries(jmi_ode_solver_test jmi_ode_solver ${JMI_SOLVER_LIBRARIES})
         add_test(NAME jmi_ode_solver_test COMMAND jmi_ode_solver_test)
     endif()
 endif()
 
 OPTION(BUILD_JMI_LIB "Build the jmi library" ON)
 if (${BUILD_JMI_LIB})
-    add_library(jmi SHARED ${JMISources})
+    add_library(jmi STATIC ${JMISources})
     if(NOT MSVC)
         set_target_properties(jmi PROPERTIES COMPILE_FLAGS "${JMI_C_FLAGS}")
     endif()
@@ -243,32 +221,42 @@ if (${BUILD_MSL_EXTERNAL_LIBS})
     #Build ModelicaExternalC library
     include_directories(${MSLCSOURCES})
     include_directories(${MSLCSOURCES}/zlib)
-    add_library(ModelicaExternalC SHARED ${MODELICAEXTERNALCSources})
+    add_library(ModelicaExternalC STATIC ${MODELICAEXTERNALCSources})
     if(NOT MSVC)
-        set_target_properties(ModelicaExternalC PROPERTIES COMPILE_FLAGS "-Wall -g -std=c89 -pedantic")
+        set_target_properties(ModelicaExternalC PROPERTIES COMPILE_FLAGS "-Wall -g -std=gnu11 -O2")
     endif()
 
     #Build ModelicaStandardTables library
     add_definitions("-DDUMMY_FUNCTION_USERTAB -DHAVE_ZLIB")
-    add_library(ModelicaStandardTables SHARED ${MSLCSOURCES}/ModelicaStandardTables.c)
+    add_library(ModelicaStandardTables STATIC ${MSLCSOURCES}/ModelicaStandardTables.c)
     if(NOT MSVC)
         set_target_properties(ModelicaStandardTables PROPERTIES COMPILE_FLAGS "-Wall -g")
     endif()
 
     #Build ModelicaIO library
-    add_library(ModelicaIO SHARED ${MSLCSOURCES}/ModelicaIO.c)
+    add_library(ModelicaIO STATIC ${MSLCSOURCES}/ModelicaIO.c)
     if(NOT MSVC)
         set_target_properties(ModelicaIO PROPERTIES COMPILE_FLAGS "-Wall -g")
     endif()
 
     #Build ModelicaMatIO library
-    add_library(ModelicaMatIO SHARED ${MSLCSOURCES}/ModelicaMatIO.c)
+    add_library(ModelicaMatIO STATIC ${MSLCSOURCES}/ModelicaMatIO.c)
     if(NOT MSVC)
         set_target_properties(ModelicaMatIO PROPERTIES COMPILE_FLAGS "-Wall -g")
     endif()
 
     #Build Zlib library
-    add_library(zlib SHARED ${ZLIB_SOURCES})
+    add_library(zlib STATIC ${ZLIB_SOURCES})
+    if(NOT MSVC)
+        # Without the prototypes in unistd.h, lseek() is implicitly declared as
+        # returning int, which truncates offsets in files over 2 GB.
+        target_compile_definitions(zlib PRIVATE HAVE_UNISTD_H)
+    endif()
+    if(APPLE)
+        # zutil.h takes any Mac for a classic one without fdopen(), and defines
+        # it as a macro that then breaks the declaration in <stdio.h>.
+        target_compile_definitions(zlib PRIVATE fdopen=fdopen)
+    endif()
     if(NOT MSVC)
         set_target_properties(ModelicaStandardTables PROPERTIES COMPILE_FLAGS "-Wall -g")
     endif()

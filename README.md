@@ -33,6 +33,21 @@ Library. Compiling a model also needs a C compiler:
 | macOS, Apple silicon and Intel | Xcode command line tools: `xcode-select --install` |
 | Windows, x86-64 | included |
 
+For Python 3.10 and later there are wheels on the same page, which contain all of
+this:
+
+```sh
+pip install jmodelica-<version>-<platform>.whl
+```
+
+```python
+from pymodelica import compile_fmu
+
+fmu = compile_fmu("MyModel", "MyModel.mo", target="cs")
+```
+
+See [Python/README.md](Python/README.md) for more.
+
 There is also a container image for x86-64 and arm64, with everything in it:
 
 ```sh
@@ -45,8 +60,9 @@ docker run --rm -v "$PWD:/work" ghcr.io/jmodelica/jmodelica \
 | Part | State |
 |---|---|
 | Compiler, C runtime, FMI 1.0 and 2.0 export | Works; built and tested on every platform above |
-| Python packages (`pymodelica`, `pyjmi`) | Being ported to Python 3, [#24](https://github.com/JModelica/JModelica/issues/24); not in the archives yet |
-| Optimica (dynamic optimization) | Needs the Python packages, CasADi and Ipopt; not in the archives yet |
+| Compiling from Python (`pymodelica`) | Works; tested in the same way |
+| Optimization from Python (`pyjmi`) | Being ported to Python 3, [#24](https://github.com/JModelica/JModelica/issues/24) |
+| Optimica (dynamic optimization) | Needs `pyjmi`, CasADi and Ipopt; not included yet |
 
 ## Building it
 
@@ -71,6 +87,9 @@ python3 tools/package_portable.py --version 0-dev
 # Compile and simulate a set of models with it
 pip install -r tools/bundle_tests/requirements.txt
 python3 tools/check_bundle.py dist/staging/jmodelica-0-dev-*
+
+# The same as a Python wheel, in dist/
+python3 tools/build_wheel.py dist/staging/jmodelica-0-dev-*
 ```
 
 On Windows, also give `package_portable.py` a MinGW-w64 to include, with

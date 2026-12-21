@@ -51,60 +51,15 @@ Lotka-Volterra model demonstrating:
 - Ecological interactions
 - Statistical analysis
 
-## ⚠️ Important: C++ Dependencies Required
+## Running them
 
-**These examples require C++ runtime extensions to be built.**
+Install JModelica for Python, as described in [Python/README.md](../Python/README.md),
+and [PyFMI](https://github.com/modelon-community/PyFMI) and Matplotlib to simulate the
+FMUs and plot the results:
 
-### Current Status
-- ✅ **Java Compiler**: Fully functional
-- ✅ **Python Code**: Migrated to Python 3
-- ✅ **Modelica Models**: Ready to use
-- ❌ **C++ Extensions**: Not yet built
-
-### Why Examples Won't Run Yet
-
-The Python scripts use `pymodelica` and `pyjmi` modules which depend on C++ extensions that require:
-1. **Ipopt** - Interior Point Optimizer
-2. **Sundials** - ODE/DAE solvers
-
-Without these, you'll see:
-```
-ImportError: No module named 'jmi'
-```
-
-### How to Enable Examples
-
-#### Step 1: Install C++ Dependencies
-
-Using vcpkg (recommended):
-```bash
-# Set VCPKG_ROOT if not already set
-set VCPKG_ROOT=C:\vcpkg
-
-# Install dependencies
-vcpkg install ipopt:x64-windows sundials:x64-windows
-```
-
-#### Step 2: Build C++ Extensions
-
-```bash
-# Configure with vcpkg
-cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%/scripts/buildsystems/vcpkg.cmake
-
-# Build C++ extensions
-cmake --build build
-```
-
-#### Step 3: Set Environment Variable
-
-```bash
-set JMODELICA_HOME=C:\dev\JModelica\20251120\JModelica
-```
-
-#### Step 4: Run Examples
-
-```bash
-cd examples/000_simple_rc_circuit
+```sh
+conda install -c conda-forge pyfmi matplotlib
+cd 000_simple_rc_circuit
 python simulate_rc.py
 ```
 
@@ -137,8 +92,7 @@ end ExampleModel;
 
 ### Typical Python Script (`.py`)
 ```python
-from pymodelica import compile_fmu
-from pyjmi import load_fmu
+from pymodelica import compile_fmu, load_fmu
 import matplotlib.pyplot as plt
 
 # Compile Modelica to FMU
@@ -156,44 +110,16 @@ plt.plot(res['time'], res['var1'])
 plt.show()
 ```
 
-## 🔧 Troubleshooting
-
-### "No module named 'pymodelica'"
-**Cause**: C++ extensions not built  
-**Solution**: Follow installation steps above
-
-### "No module named 'jmi'"
-**Cause**: C++ extensions not built  
-**Solution**: Install Ipopt and Sundials, then build extensions
-
-### "JMODELICA_HOME not set"
-**Cause**: Environment variable missing  
-**Solution**: `set JMODELICA_HOME=C:\path\to\JModelica`
-
-### "FMU compilation failed"
-**Cause**: Java compiler not in PATH  
-**Solution**: Ensure Java 17 is installed and in PATH
-
 ## 📝 Creating Your Own Examples
 
 1. Create a new numbered folder: `004_your_example`
 2. Write Modelica model: `your_model.mo`
 3. Write Python script: `simulate_model.py`
 4. Add README.md with description
-5. Test after C++ extensions are built
+5. Run it
 
 ## 🔗 Additional Resources
 
 - [Modelica Language Specification](https://modelica.org/documents/ModelicaSpec34.pdf)
 - [JModelica Documentation](http://www.jmodelica.org/page/10)
 - [FMI Standard](https://fmi-standard.org/)
-
-## ✅ What Works Now (Without C++ Extensions)
-
-While you can't run the Python simulations yet, you can:
-- ✅ View and study the Modelica models
-- ✅ Understand the Python simulation workflow
-- ✅ Learn JModelica API usage
-- ✅ Prepare for when C++ extensions are built
-
-The examples are **ready to run** once C++ dependencies are installed!

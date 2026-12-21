@@ -345,7 +345,8 @@ of that architecture, and the build compiles a model to an FMU.
 `windows-x86_64`. Each is relocatable and self-contained: a minimal Java runtime
 built with `jlink`, the compiler jars, the static runtime libraries and the
 Modelica Standard Library. Unpack anywhere, run `bin/jmodelica`, no installation
-and no system JDK. The Python packages are not in it yet (issue #24).
+and no system JDK. `tools/build_wheel.py` puts the same tree in a Python wheel,
+which is tested with `Python/tests`.
 
 Compiling a Modelica model to an FMU means compiling generated C, so a C compiler
 is needed too. The Windows archive includes MinGW-w64. On Linux and macOS the
@@ -360,7 +361,8 @@ distribution, and the Windows one on Windows on Arm.
 
 ### Releases
 
-`release.yml` runs the same `bundle.yml` and drafts a release with the archives,
+`release.yml` runs the same `bundle.yml` and drafts a release with the archives, the
+wheels,
 their checksums and a build provenance attestation. Push a tag, or dispatch it:
 
 ```sh

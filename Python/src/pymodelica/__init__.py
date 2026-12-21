@@ -19,47 +19,13 @@ The JModelica.org Python package for compilation of Modelica and Optimica models
 <http:/www.jmodelica.org/>
 """
 
-__all__ = ['compiler', 'examples', 'common']
-
-__version__=''
-
-import os
-import logging
-
-try:
-    _p = os.environ['JMODELICA_HOME']
-    if not os.path.exists(_p):
-        raise IOError
-except (KeyError, IOError):
-    raise EnvironmentError('The environment variable JMODELICA_HOME is not set \
-or points to a non-existing location.')
-    
-# set version
-f= None
-try:
-    _fpath=os.path.join(os.environ['JMODELICA_HOME'],'version.txt')
-    f = open(_fpath)
-    __version__=f.readline().strip()
-except IOError:
-    logging.warning('Version file not found. Environment may be corrupt.')
-finally:
-    if f is not None:
-        f.close()   
-
-try:
-    _f = os.path.join(os.environ['JMODELICA_HOME'],'startup.py')
-    exec(open(_f).read())
-except IOError:
-    logging.warning('Startup script ''%s'' not found. Environment may be corrupt'
-                  % _f)
-
-
-import pymodelica
-
-import numpy as N
-
-int = N.int32
-N.int = N.int32
-
-#Import the compile functions allowing for users to type: from pymodelica import compiler_*
 from .compiler import compile_fmu, compile_fmux, load_fmu
+from .home import find_home
+
+__all__ = ['compile_fmu', 'compile_fmux', 'load_fmu', 'find_home']
+
+try:
+    with open(find_home() + '/version.txt') as _f:
+        __version__ = _f.readline().strip()
+except EnvironmentError:
+    __version__ = ''

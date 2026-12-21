@@ -72,8 +72,9 @@ A build without them is a valid build. Do not add them as hard requirements.
 
 ### Known gaps
 
-1. **Python 2 → 3.** Implicit relative imports, `print` statements, and
-   `dict.iteritems()` remain in parts of `Python/src/` (issue #24).
+1. **Python 2 → 3.** Compiling models with `pymodelica` works, and is what the
+   wheel contains. `pyjmi` and the in-process compiler (`compiler_wrappers.py`,
+   `compiler_interface.py`) are still Python 2 in parts (issue #24).
 2. **Cython/NumPy 2.x.** `external/PyFMI` and `external/Assimulo` predate the
    NumPy 2 C API.
 3. **Optimica** is not packaged or tested.
@@ -83,7 +84,7 @@ A build without them is a valid build. Do not add them as hard requirements.
 ```bash
 ctest --test-dir build --output-on-failure   # C runtime
 cd Compiler && ./gradlew test                # compiler unit + JUnit tests
-python -m pytest Python/tests                # Python layer
+python -m pytest Python/tests                # Python layer; needs an installation, see the test
 ```
 
 End-to-end check — this is the one that matters. It compiles models to FMUs with

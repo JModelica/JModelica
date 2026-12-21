@@ -7,8 +7,7 @@ This example demonstrates:
 - Phase portrait plotting
 """
 
-from pymodelica import compile_fmu
-from pyjmi import load_fmu
+from pymodelica import compile_fmu, load_fmu
 import matplotlib.pyplot as plt
 import numpy as np
 

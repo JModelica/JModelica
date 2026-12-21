@@ -97,6 +97,7 @@ jobs:
           subject-path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.whl
 
       - name: Create the release
         uses: softprops/action-gh-release@v2
@@ -108,9 +109,9 @@ jobs:
           files: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.whl
             dist/SHA256SUMS
           fail_on_unmatched_files: true
-          generate_release_notes: true
           draft: true
           body: |
             ## Portable bundles
@@ -132,15 +133,32 @@ jobs:
             | macOS 11 or later, Apple silicon and Intel | Xcode command line tools: `xcode-select --install` |
             | Windows 10 or later, x86-64 | nothing, a C compiler is included |
 
+            On macOS, unpack with `tar -xzf` in a terminal. The Finder marks what it
+            unpacks as downloaded, and macOS may then refuse to run it.
+
             The Windows bundle also runs on Windows on Arm, where it produces
             x86-64 FMUs.
+
+            ## Python
+
+            The wheels have all of the above in them. Python 3.10 or later:
+
+            ```
+            pip install jmodelica-<version>-<platform>.whl
+            ```
+            ```python
+            from pymodelica import compile_fmu
+            fmu = compile_fmu("MyModel", "MyModel.mo", target="cs")
+            ```
 
             Before publication, every bundle compiled a set of Modelica models
             on its own platform. The FMUs were simulated with FMPy and the
             results compared with known solutions.
 
-            **Not included yet:** the Python packages (`pymodelica`, `pyjmi`) and
-            Optimica.
+            **Not included yet:** `pyjmi` and Optimica.
+
+            What changed is in the
+            [changelog](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/CHANGELOG.txt).
 
             ## Verifying a download
 

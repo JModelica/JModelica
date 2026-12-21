@@ -19,10 +19,7 @@ Internal module, handles log output from the compiler
 """
 import xml.sax
 from threading import Thread
-from compiler_exceptions import *
-import sys
-import traceback
-import os
+from .compiler_exceptions import *
 import tempfile
 
 class LogErrorParser(xml.sax.ContentHandler):
@@ -44,7 +41,7 @@ class LogErrorParser(xml.sax.ContentHandler):
         if self.state == 'error' or self.state == 'warning' or \
                 self.state == 'exception' or self.state == 'unit':
             if name == 'value':
-                self.attribute = attrs['name'].encode('utf-8')
+                self.attribute = attrs['name']
                 self.node[self.attribute] = '';
         else:
             if name == "Error":
@@ -89,114 +86,29 @@ class LogErrorParser(xml.sax.ContentHandler):
             return CompilationWarning(node['identifier'], node['kind'], node['file'], node['line'], \
                 node['column'], node['message'])
 
-class KeepLastStream():
+def _describe_parse_error(log, e):
     """
-    Internal class that records the last contents sent to the SAX parser.
-    It is necessary so that we can recover from SAX parser errors that is
-    thrown when the compiler fail to start properly. For example when the
-    JVM is unable to allocate enough memory.
+    Explains why the output of the compiler could not be parsed, which happens when
+    the compiler fail to start properly. For example when the JVM is unable to
+    allocate enough memory.
     """
-    def __init__(self, stream):
-        self.stream = stream
-        self.last = None
-        self.secondLastLine = None
-        self.lastLine = ''
-        self.line = 1 # Number of lines that has been read read
-        self.errorMessage = None
-    def read(self, num = -1):
-        """
-        Reads num bytes from the underlying stream and preserves the latest
-        read contents internally. It also preserves the last two lines of the
-        previously read contents.
-        """
-        if self.last is not None:
-            # Count the number of lines in the previous contents
-            self.line += self.last.count('\n')
-            # Get the two last lines
-            lines = self.last.rsplit('\n', 2)
-            # Update lastLine and secondLastLine depending on how many
-            # rows we got
-            if len(lines) == 1:
-                self.lastLine = self.lastLine + lines[0]
-            elif len(lines) == 2:
-                self.secondLastLine = self.lastLine + lines[0]
-                self.lastLine = lines[1]
-            else:
-                self.secondLastLine = lines[1]
-                self.lastLine = lines[2]
-        # Replace the old contents
-        self.last = self.stream.read(num)
-        return self.last
+    with tempfile.NamedTemporaryFile('w', encoding='utf-8', prefix='JM_LOG_DUMP_',
+                                     delete=False) as dump_file:
+        dump_file.write(log)
     
-    def close(self):
-        """
-        Closes the underlying stream.
-        """
-        self.stream.close()
+    lines = log.split('\n')
+    # The parser counts lines from one, and can point past the last one.
+    line = min(e.getLineNumber(), len(lines)) - 1
+    column = e.getColumnNumber()
+    context = '\n'.join(lines[max(line - 1, 0):line + 2])
     
-    def genErrorMsg(self, e):
-        column = e.getColumnNumber()
-        localLine = e.getLineNumber() - self.line
-        
-        dump_file = tempfile.NamedTemporaryFile(prefix='JM_LOG_DUMP_', delete=False)
-        dump_file.write(self.last)
-        
-        lines = self.last.split('\n')
-        lines[0] = self.lastLine + lines[0]
-        
-        # Add lines before...
-        if self.secondLastLine is not None:
-            lines = [self.secondLastLine] + lines
-            localLine += 1
-        # ... and after (if possible)
-        if localLine + 2 >= len(lines):
-            more = self.stream.read()
-            dump_file.write(more)
-            while localLine + 2 >= len(lines) and more:
-                pos = more.find('\n')
-                if pos == -1:
-                    lines[-1] = lines[-1] + more
-                    more = self.stream.read()
-                    dump_file.write(more)
-                else:
-                    lines[-1] = lines[-1] + more[0:pos]
-                    lines.append('')
-                    more = more[pos + 1:]
-                    if not more:
-                        more = self.stream.read()
-                        dump_file.write(more)
-        
-        #Construct message
-        message = []
-        if e.getLineNumber() > 2:
-            message.append('...' + os.linesep)
-        if localLine > 0:
-            message.append(lines[localLine - 1] + os.linesep)
-        message.append(lines[localLine])
-        if localLine + 1 < len(lines):
-            message.append(os.linesep + lines[localLine + 1])
-            if localLine + 2 < len(lines):
-                message.append(os.linesep + '...')
-        message = ''.join(message)
-        
-        if localLine + 1 >= len(lines) and column >= len(lines[localLine]):
-            message = "Unexpected end of output from the compiler:%s%s" \
-                % (os.linesep, message)
-        else:
-            message = "Unexpected output from the compiler, got '%s' in:%s%s" \
-                % (lines[localLine][column], os.linesep, message)
-        
-        # Discard remaining data.
-        data = self.stream.read()
-        dump_file.write(data)
-        while data is None or data != '':
-            data = self.stream.read()
-            dump_file.write(data)
-        dump_file.close()
-        
-        message += "%sDump of the log has been saved in %s" % (os.linesep, dump_file.name)
-        return message
-    
+    if line + 1 >= len(lines) and column >= len(lines[line]):
+        message = "Unexpected end of output from the compiler:\n%s" % context
+    else:
+        message = "Unexpected output from the compiler, got '%s' in:\n%s" \
+            % (lines[line][column:column + 1], context)
+    return "%s\nDump of the log has been saved in %s" % (message, dump_file.name)
+
 class LogHandlerThread(Thread):
     """
     A thread for reading the log stream
@@ -213,17 +125,19 @@ class LogHandlerThread(Thread):
         
         """
         Thread.__init__(self)
-        self.stream = KeepLastStream(stream)
+        self.stream = stream
         self.result = _CompilerResultHolder()
 
     def run(self):
         """
         The thread.run() method that delegates to a SAX parser. 
         """
+        log = self.stream.read()
         try:
-            xml.sax.parse(self.stream, LogErrorParser(self.result))
-        except xml.sax.SAXParseException, e:
-            self.result.problems.append(CompilationException('xml.sax.SAXParseException', self.stream.genErrorMsg(e),""))
+            xml.sax.parseString(log, LogErrorParser(self.result))
+        except xml.sax.SAXParseException as e:
+            self.result.problems.append(CompilationException('xml.sax.SAXParseException', \
+                _describe_parse_error(log, e), ""))
 
 class _CompilerResultHolder:
     """
@@ -306,7 +220,7 @@ class CompilerLogHandler:
                 warnings.append(problem)
         if not exceptions:
             if not errors:
-                from compiler import CompilerResult
+                from .compiler import CompilerResult
                 return CompilerResult(name, warnings)
             else:
                 raise CompilerError(errors, warnings)

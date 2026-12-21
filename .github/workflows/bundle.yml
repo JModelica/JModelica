@@ -190,7 +190,8 @@ jobs:
           if [ "${RUNNER_OS}" = Windows ]; then
             args+=(--mingw-dir 'moved here/ucrt64')
           fi
-          python tools/package_portable.py --version "${VERSION}" "${args[@]}"
+          # Not just "${args[@]}": when it is empty, the old bash of macOS calls it unset.
+          python tools/package_portable.py --version "${VERSION}" ${args[@]+"${args[@]}"}
 
       - name: Check that it works
         shell: bash

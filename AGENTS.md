@@ -39,45 +39,44 @@ passes as the starting branch; unset, the workflows use the default branch.
 
 ## 3. Building
 
-On the modernization branch:
-
 ```bash
-# Runtime library (C)
+# Runtime library (C), installed to build/install
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
+cmake --install build
 
 # Compiler (Java)
-cd Compiler && ./gradlew build      # gradlew.bat on Windows
+cd Compiler && ./gradlew assemble      # gradlew.bat on Windows
 ```
 
-System dependencies (Ubuntu names; `vcpkg.json` covers the same set for Windows):
-
-```
-build-essential gfortran cmake ninja-build swig
-openjdk-21-jdk
-libsundials-dev libopenblas-dev liblapack-dev coinor-libipopt-dev zlib1g-dev
-python3-dev python3-numpy python3-scipy cython3
-```
+You need a C compiler, a Fortran compiler, `make`, CMake, Python 3 and JDK 17 or
+later. Nothing else: SUNDIALS, CMinpack, BLAS and LAPACK are built from
+`ThirdParty/` as static libraries. On Windows, use MinGW-w64 from MSYS2 (UCRT64).
+Visual C++ is not supported.
 
 Ipopt and CasADi are **optional** — they gate the optimisation features only.
 A build without them is a valid build. Do not add them as hard requirements.
 
-### Known build blockers
+### Things to know about this build
 
-These are the real, current obstacles. `doc/modernization/` on the modernization
-branch has the long-form notes.
+1. **Vendored SUNDIALS 2.7.0 is deliberate.** It carries Modelon's patches,
+   which the solver code relies on. `RuntimeLibrary/src/jmi/jmi_sundials_compat.{c,h}`
+   lets the same code compile against SUNDIALS 6. Extend the shim; do not
+   sprinkle `#ifdef`s across call sites.
+2. **The runtime libraries are static, and linked on the user's machine.** Every
+   FMU is linked from them, so an FMU needs nothing but the system's C library.
+   Do not add a dependency on a shared library, libgfortran included:
+   `ThirdParty/Lapack/lapack_support.c` exists to avoid that one.
+3. **`build/install` is a complete `JMODELICA_HOME`**, and
+   `tools/package_portable.py` turns it into the archive that is released.
 
-1. **Sundials 7.x removed `DlsMat`, `realtype`, and the implicit `SUNContext`.**
-   JModelica's C runtime uses all three throughout. The shim lives in
-   `RuntimeLibrary/src/jmi/jmi_sundials_compat.{c,h}` and is gated on
-   `SUNDIALS_VERSION_MAJOR`. Extend the shim; do not sprinkle `#ifdef`s across
-   call sites.
-2. **JastAdd + Java 17/21.** The generated compiler sources trip on stricter
-   generics and static-initialisation ordering.
-3. **Python 2 → 3.** Implicit relative imports, `print` statements, and
-   `dict.iteritems()` remain in parts of `Python/src/`.
-4. **Cython/NumPy 2.x.** `external/PyFMI` and `external/Assimulo` predate the
+### Known gaps
+
+1. **Python 2 → 3.** Implicit relative imports, `print` statements, and
+   `dict.iteritems()` remain in parts of `Python/src/` (issue #24).
+2. **Cython/NumPy 2.x.** `external/PyFMI` and `external/Assimulo` predate the
    NumPy 2 C API.
+3. **Optimica** is not packaged or tested.
 
 ## 4. Testing
 
@@ -87,11 +86,14 @@ cd Compiler && ./gradlew test                # compiler unit + JUnit tests
 python -m pytest Python/tests                # Python layer
 ```
 
-End-to-end check — this is the one that matters, because it exercises all four
-layers at once:
+End-to-end check — this is the one that matters. It compiles models to FMUs with
+the archive that users get, simulates them with FMPy, and compares the results
+with known solutions:
 
 ```bash
-python examples/000_simple_rc_circuit/simulate_rc.py
+python tools/package_portable.py --version 0-dev
+pip install -r tools/bundle_tests/requirements.txt
+python tools/check_bundle.py dist/staging/jmodelica-0-dev-*
 ```
 
 If you fix a build error, say so plainly and show the command output. If you
@@ -166,9 +168,12 @@ JModelica must be hardware-agnostic and cross-platform. Every change is held to 
 
 - `meta` — actionlint on the workflows, `ruff` on Python, artifact/symlink
   guard. **This job is expected to pass and it is the one you must not break.**
-- `compiler`, `runtime`, `python` — real builds on Linux, macOS and Windows.
-  These currently fail; that is a known state, not something your PR caused.
-  Improving them is the point.
+- `compiler`, `runtime`, `python` — real builds and tests on Linux, macOS and
+  Windows.
+- `bundles` — builds the archive for every platform and runs the end-to-end
+  check on it. A release is made by the same jobs.
+
+All of these pass on `master`. If one fails on your PR, your PR caused it.
 
 The artifact guard in the `meta` job will fail a PR that adds any of the files
 listed in §5. That check exists because of PR #21.

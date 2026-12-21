@@ -11,7 +11,7 @@ C runtime links, which is the part that differs between platforms.
 
 Usage
 -----
-    pip install fmpy
+    pip install -r tools/bundle_tests/requirements.txt
     python tools/check_bundle.py path/to/jmodelica-2.15-linux-x86_64
 """
 

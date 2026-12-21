@@ -151,13 +151,21 @@ jobs:
           done | sort -u > packages.txt
           cat packages.txt
           xargs pacman -Qlq < packages.txt \
-            | grep -E '^/ucrt64/(bin|lib|include|share/licenses)/.*[^/]$' \
+            | grep '[^/]$' \
+            | grep -vE '^/ucrt64/share/' \
             | sort -u > files.txt
+          xargs pacman -Qlq < packages.txt \
+            | grep -E '^/ucrt64/share/licenses/.*[^/]$' >> files.txt
           mkdir -p toolchain
           tar -C / -cf - --files-from=<(sed 's|^/||' files.txt) | tar -C toolchain -xf -
           xargs pacman -Q < packages.txt > toolchain/ucrt64/PACKAGES.txt
           echo 'Sources: https://packages.msys2.org/' >> toolchain/ucrt64/PACKAGES.txt
           du -sh toolchain
+          # Prove that the copy is complete, without the original in reach.
+          mkdir -p 'moved here' && mv toolchain/ucrt64 'moved here/mingw'
+          printf '#include <stdio.h>\n#include <vector>\nint main() { std::vector<int> v(3); printf("%%d\\n", (int) v.size()); }\n' > try.cpp
+          env PATH="$PWD/moved here/mingw/bin:/usr/bin" 'moved here/mingw/bin/g++' -static try.cpp -o try.exe
+          test "$(./try.exe | tr -d '\r')" = 3
 
       # -- the bundle -----------------------------------------------------------
 
@@ -169,7 +177,7 @@ jobs:
           set -euo pipefail
           args=()
           if [ "${RUNNER_OS}" = Windows ]; then
-            args+=(--mingw-dir toolchain/ucrt64)
+            args+=(--mingw-dir 'moved here/mingw')
           fi
           python tools/package_portable.py --version "${VERSION}" "${args[@]}"
 
@@ -177,7 +185,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --quiet fmpy==0.3.32
+          python -m pip install --quiet -r tools/bundle_tests/requirements.txt
           # Unpack to a directory unrelated to the build tree, with a space in
           # its name, and hide the build tree. A bundle that only works where it
           # was built is not portable.
@@ -217,7 +225,7 @@ jobs:
           path: dist
       - run: |
           set -eu
-          pip install --quiet fmpy==0.3.32
+          pip install --quiet -r tools/bundle_tests/requirements.txt
           mkdir /opt/jm && tar -xzf dist/*.tar.gz -C /opt/jm
           python tools/check_bundle.py /opt/jm/jmodelica-*
 
@@ -239,7 +247,7 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --quiet fmpy==0.3.32
+          python -m pip install --quiet -r tools/bundle_tests/requirements.txt
           mkdir -p "${RUNNER_TEMP}/jm"
           python -c 'import glob,shutil,sys; shutil.unpack_archive(glob.glob("dist/*.zip")[0], sys.argv[1])' "${RUNNER_TEMP}/jm"
           python tools/check_bundle.py "${RUNNER_TEMP}"/jm/jmodelica-*

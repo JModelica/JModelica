@@ -11,10 +11,6 @@ interface Injected {
 }
 def execOps = objects.newInstance(Injected).execOps
 
-repositories {
-    mavenCentral()
-}
-
 // Define configurations for build tools
 configurations {
     jastadd
@@ -24,7 +20,7 @@ configurations {
 
 dependencies {
     implementation files('ModelicaFrontEnd/ThirdParty/Beaver/lib/beaver-rt.jar')
-    implementation 'junit:junit:4.13.2'
+    implementation files('../ThirdParty/Junit/junit-4.10.jar')
 
     jastadd files('../ThirdParty/JastAdd/jastadd-2.3.4.jar')
     beaver files('../ThirdParty/Beaver/beaver-0.9.6.1/lib/beaver.jar')
@@ -332,5 +328,8 @@ compileTestJava.dependsOn generateTests
 
 test {
     maxHeapSize = '2g'
+    // The repository root is close enough to an installation: what the tests
+    // use of it is the Modelica Standard Library in ThirdParty/MSL.
+    environment 'JMODELICA_HOME', file('..').absolutePath
     testLogging { events 'failed' }
 }

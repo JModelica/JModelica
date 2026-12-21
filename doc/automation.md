@@ -335,47 +335,39 @@ docker pull ghcr.io/jmodelica/jmodelica:latest
 ```
 
 One tag, both architectures; `docker` resolves the right one for the host. This
-is the project's most portable artifact and the only path that gets arm64 built
-and tested, since it uses QEMU under `buildx` rather than depending on arm64
-runner availability.
+is the project's most portable artifact. Each architecture is built on a runner
+of that architecture, and the build compiles a model to an FMU.
 
-### Portable bundles — scaffolded, blocked on the build
+### Portable bundles
 
-`release.yml` produces one archive per platform through
-`tools/package_portable.py`. Each is relocatable and self-contained: a minimal
-Java runtime built with `jlink`, the compiler jars, the native runtime
-libraries, the Python interface and the Modelica Standard Library. Unpack
-anywhere, run `bin/jmodelica`, no installation and no system JDK.
+`bundle.yml` builds one archive per platform with `tools/package_portable.py`:
+`linux-x86_64`, `linux-aarch64`, `macos-aarch64`, `macos-x86_64` and
+`windows-x86_64`. Each is relocatable and self-contained: a minimal Java runtime
+built with `jlink`, the compiler jars, the static runtime libraries and the
+Modelica Standard Library. Unpack anywhere, run `bin/jmodelica`, no installation
+and no system JDK. The Python packages are not in it yet (issue #24).
 
-The host must still provide a C compiler. That is inherent: compiling a Modelica
-model to an FMU means compiling generated C. It is not a packaging shortfall,
-and no amount of bundling removes it.
+Compiling a Modelica model to an FMU means compiling generated C, so a C compiler
+is needed too. The Windows archive includes MinGW-w64. On Linux and macOS the
+host provides the compiler.
 
-**These bundles cannot be produced yet.** The `jlink` stage works; the compiler
-and runtime stages fail for the reasons in `AGENTS.md` section 3. The pipeline
-is complete and correct — the source underneath it is not there yet, and that is
-what the Jules automation above is pointed at.
+Each archive is then unpacked in another directory, and `tools/check_bundle.py`
+proves that it works: it compiles a set of models, simulates the FMUs with FMPy,
+and compares the results with known solutions. The Linux archive is also checked on an old
+distribution, and the Windows one on Windows on Arm.
 
-`release.yml` builds every platform natively rather than cross-compiling,
-because `jlink` emits a runtime only for the architecture of the JDK running it.
-The extra architectures (`linux-aarch64`, `macos-x86_64`, `windows-aarch64`) are
-behind a variable, because an unavailable runner label queues forever instead of
-failing:
+`ci.yml` runs all this on every pull request.
+
+### Releases
+
+`release.yml` runs the same `bundle.yml` and drafts a release with the archives,
+their checksums and a build provenance attestation. Push a tag, or dispatch it:
 
 ```sh
-gh variable set ENABLE_EXTRA_RUNNERS --body true
+gh workflow run release.yml -f version=2.15.0 -f publish=true
 ```
 
-Set it once you have confirmed those runner images are available to this
-repository.
-
-`release.yml` has never run. That is the trigger working as specified, not a
-fault: it fires on a tag, and the repository carries exactly one tag — `2.14`,
-inherited from upstream and pushed long before this workflow existed. Nothing
-has been tagged since, and nothing has been dispatched by hand. It will stay
-that way until the compiler and runtime stages can succeed, because a release
-run that dies at the build produces no bundle and tells you nothing you did not
-already know from CI. Tag, or dispatch it, once `AGENTS.md` section 3 is clear.
+Then read the draft and publish it.
 
 ## 6. Branch protection
 
@@ -391,5 +383,4 @@ gh api -X PUT repos/JModelica/JModelica/branches/master/protection \
   -F 'restrictions=null'
 ```
 
-Requiring the build jobs would block every pull request, including the ones
-fixing the build.
+The build jobs pass too, and can be required once they have proven to be stable.

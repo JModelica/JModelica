@@ -103,7 +103,15 @@ jobs:
         if: runner.os == 'macOS'
         # For gfortran, which builds BLAS and LAPACK. The C code is compiled by
         # Apple's compiler, as the FMUs will be.
-        run: command -v gfortran || brew install --quiet gcc
+        # The runner images have it, under a name with a version.
+        run: |
+          set -euo pipefail
+          newest() { find "$(brew --prefix)/bin" -name 'gfortran*' | sort -V | tail -n 1; }
+          if [ -z "$(newest)" ]; then
+            brew install --quiet gcc
+          fi
+          "$(newest)" --version
+          echo "FC=$(newest)" >> "$GITHUB_ENV"
 
       - name: Build and test the runtime (macOS)
         if: runner.os == 'macOS'

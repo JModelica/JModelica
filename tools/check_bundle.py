@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import platform
 import subprocess
 import sys
 import tempfile
@@ -109,10 +110,16 @@ def simulate(fmu: Path, case: Case) -> dict[str, float]:
 
 
 def run_simulation(simulate_fmu, fmu: Path, case: Case):
+    options = {"output_interval": case.stop_time / 100}
+    if case.target == "me" and (platform.system(), platform.machine()) == ("Linux", "aarch64"):
+        # FMPy has no CVode for this platform. Its own Euler method takes a step per
+        # output, and needs small ones to stay within the same tolerances.
+        # Co-Simulation FMUs have their own solver.
+        options = {"solver": "Euler", "step_size": 1e-4, "output_interval": 1e-4}
     return simulate_fmu(
         str(fmu),
+        **options,
         stop_time=case.stop_time,
-        output_interval=case.stop_time / 100,
         relative_tolerance=1e-6,
         fmi_type="ModelExchange" if case.target == "me" else "CoSimulation",
         output=list(case.expected),

@@ -2,7 +2,7 @@
 """Check that a JModelica installation can do its job.
 
 Compiles Modelica models to FMUs with the installation's own launcher, then
-simulates them with FMPy and compares the results with known solutions. FMPy is
+validates and simulates them with FMPy and compares the results with known solutions. FMPy is
 an independent FMI implementation, so nothing in JModelica can hide a broken FMU
 from this check.
 
@@ -24,6 +24,7 @@ import platform
 import subprocess
 import sys
 import tempfile
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -87,6 +88,15 @@ def compile_fmu(home: Path, case: Case, out: Path) -> Path:
     return fmus[0]
 
 
+def validate(fmu: Path) -> list[str]:
+    from fmpy.validation import validate_fmu
+
+    # Python's zipfile hides backslashes on Windows, but not in orig_filename.
+    with zipfile.ZipFile(fmu) as archive:
+        names = [info.orig_filename for info in archive.infolist()]
+    return [f"backslash in the name of {n}" for n in names if "\\" in n] + validate_fmu(str(fmu))
+
+
 def simulate(fmu: Path, case: Case) -> dict[str, float]:
     from fmpy import simulate_fmu
 
@@ -133,8 +143,8 @@ def run_simulation(simulate_fmu, fmu: Path, case: Case):
 def check(home: Path, case: Case) -> list[str]:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         fmu = compile_fmu(home, case, Path(tmp))
+        problems = validate(fmu)
         values = simulate(fmu, case)
-    problems = []
     for name, (expected, tolerance) in case.expected.items():
         # Written so that a NaN counts as a problem.
         if not abs(values[name] - expected) <= tolerance:

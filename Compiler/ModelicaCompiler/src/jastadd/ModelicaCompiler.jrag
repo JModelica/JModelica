@@ -921,13 +921,15 @@ public class ModelicaCompiler implements LogContainer {
     private void zipDir(File dir, ZipOutputStream out, File zipDir, byte[] buffer) {
         for (File f : dir.listFiles()) {
             File fz = new File(zipDir, f.getName());
+            // Zip files, and FMUs in particular, have forward slashes on every platform.
+            String entry = fz.getPath().replace(File.separatorChar, '/');
             try {
                 if (f.isDirectory()) {
-                    out.putNextEntry(new ZipEntry(fz.getPath() + "/"));
+                    out.putNextEntry(new ZipEntry(entry + "/"));
                     zipDir(f, out, fz, buffer);
                 } else {
                     FileInputStream in = new FileInputStream(f);
-                    out.putNextEntry(new ZipEntry(fz.getPath()));
+                    out.putNextEntry(new ZipEntry(entry));
                     for (int n; (n = in.read(buffer, 0, buffer.length)) != -1; ) 
                         out.write(buffer, 0, n);
                     in.close();

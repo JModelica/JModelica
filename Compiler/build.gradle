@@ -1,6 +1,15 @@
+import org.gradle.process.ExecOperations
+import javax.inject.Inject
+
 plugins {
     id 'java'
 }
+
+// Project.javaexec was removed in Gradle 9; this is its replacement.
+interface Injected {
+    @Inject ExecOperations getExecOps()
+}
+def execOps = objects.newInstance(Injected).execOps
 
 repositories {
     mavenCentral()
@@ -22,15 +31,24 @@ dependencies {
     jflex files('../ThirdParty/JFlex/jflex-1.4.3/lib/JFlex.jar')
 }
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
+// Build with whatever JDK (17 or later) runs Gradle, and always emit Java 17
+// class files, so the jar does not depend on which JDK happened to build it.
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
 }
 
 def generatedSrcDir = layout.buildDirectory.dir("generated/java")
 
 sourceSets {
+    // The generator for OptionRegistry.java has to be compiled before the
+    // compiler that uses its output.
+    optionsTool {
+        java {
+            srcDirs = ['ModelicaCompiler/src/java']
+            include 'org/jmodelica/build/options/OptionsAggregator.java'
+        }
+    }
     main {
         java {
             srcDirs = [
@@ -42,6 +60,21 @@ sourceSets {
     }
 }
 
+// The nine modules of the Modelica compiler, in the order `mc_set.modules`
+// lists them in ModelicaCompiler/build-set.xml. The order is not cosmetic —
+// see the note on determinism below.
+def jastaddModules = [
+    'ModelicaFlatTree',
+    'ModelicaFrontEnd',
+    'ModelicaMiddleEnd',
+    'GenericCodeGen',
+    'TestFramework',
+    'FmiXMLCodeGen',
+    'ModelicaFMUXBackEnd',
+    'ModelicaCBackEnd',
+    'ModelicaCompiler',
+]
+
 // JastAdd Task
 task generateJastAdd(type: JavaExec) {
     group = 'Build'
@@ -52,21 +85,6 @@ task generateJastAdd(type: JavaExec) {
 
     def outputDir = generatedSrcDir.get().asFile
     def packagePath = 'org.jmodelica.modelica.compiler' // Derived from build-base.xml logic
-
-    // The nine modules of the Modelica compiler, in the order `mc_set.modules`
-    // lists them in ModelicaCompiler/build-set.xml. The order is not cosmetic —
-    // see the note on determinism below.
-    def jastaddModules = [
-        'ModelicaFlatTree',
-        'ModelicaFrontEnd',
-        'ModelicaMiddleEnd',
-        'GenericCodeGen',
-        'TestFramework',
-        'FmiXMLCodeGen',
-        'ModelicaFMUXBackEnd',
-        'ModelicaCBackEnd',
-        'ModelicaCompiler',
-    ]
 
     def jastaddTrees = jastaddModules.collect { module ->
         fileTree(dir: "${module}/src/jastadd",
@@ -152,7 +170,7 @@ task generateParser {
 
         // 3. Translate to .raw.beaver
         def rawBeaverFile = new File(parserDir, 'ModelicaParser.raw.beaver')
-        javaexec {
+        execOps.javaexec {
             classpath = files('../ThirdParty/JastAdd/JastAddParser.jar', 'ModelicaFrontEnd/ThirdParty/Beaver/lib/beaver-rt.jar')
             mainClass = 'Main'
             args = [parserFile.absolutePath, rawBeaverFile.absolutePath]
@@ -164,7 +182,7 @@ task generateParser {
         finalBeaverFile.text = headerFile.text + "\n" + rawBeaverFile.text
 
         // 5. Run Beaver
-        javaexec {
+        execOps.javaexec {
             classpath = configurations.beaver
             mainClass = 'beaver.comp.run.Make'
             args = [
@@ -207,7 +225,7 @@ task generateJFlex {
             tempFile.text = content
             
             // Run JFlex on processed file
-            javaexec {
+            execOps.javaexec {
                 classpath = configurations.jflex
                 mainClass = 'JFlex.Main'
                 args = ['-d', outputDir.absolutePath, tempFile.absolutePath]
@@ -216,9 +234,103 @@ task generateJFlex {
     }
 }
 
-apply from: 'options.gradle'
+// Generates OptionRegistry.java from the *.options files of every module, with
+// the same generator the Ant build used. It carries each option's type
+// (compiler or runtime), category, limits and test default, all of which the
+// compiler acts on: only options of type `runtime` become parameters of an FMU.
+task generateOptions(type: JavaExec) {
+    group = 'Build'
+    description = 'Generates OptionRegistry.java from the module option files'
 
-compileJava.dependsOn generateJastAdd
-compileJava.dependsOn generateParser
-compileJava.dependsOn generateJFlex
-compileJava.dependsOn generateDummyOptions
+    def optionsPackage = 'org.jmodelica.modelica.compiler.generated'
+    def outputDir = layout.buildDirectory.dir("generated/java/${optionsPackage.replace('.', '/')}").get().asFile
+
+    classpath = sourceSets.optionsTool.runtimeClasspath
+    mainClass = 'org.jmodelica.build.options.OptionsAggregator'
+    // The aggregator drops the first and last character of each path, expecting
+    // quotes. Brackets do as well, and survive Windows argument parsing.
+    args = [
+        outputDir.absolutePath,
+        optionsPackage,
+        file('ModelicaCompiler').absolutePath,
+        jastaddModules.collect { "[${file(it).absolutePath}]" }.join(',')
+    ]
+
+    inputs.files(jastaddModules.collect { fileTree(dir: it, include: '*.options') })
+    outputs.file new File(outputDir, 'OptionRegistry.java')
+
+    doFirst { outputDir.mkdirs() }
+    doLast {
+        // It also skips a module directory it cannot find without a word.
+        if (!outputs.files.singleFile.text.contains('"MODELICAPATH"')) {
+            throw new GradleException('OptionRegistry.java was generated without any options')
+        }
+    }
+}
+
+compileJava.dependsOn generateJastAdd, generateParser, generateJFlex, generateOptions
+
+// Everything the compiler needs on its class path, in one directory.
+task libs(type: Copy) {
+    group = 'Build'
+    description = 'Collects the compiler jar and its run-time dependencies in build/libs'
+
+    from files('ModelicaFrontEnd/ThirdParty/Beaver/lib/beaver-rt.jar')
+    into layout.buildDirectory.dir('libs')
+}
+assemble.dependsOn libs
+
+// The compiler's own test-suite: several thousand test cases written as
+// annotations in the .mo files under each module's test/modelica directory.
+// Upstream's Ant build generated this one class, whose runner turns every
+// annotated model into a JUnit test.
+def generatedTestDir = layout.buildDirectory.dir('generated/test-java')
+
+task generateTests {
+    group = 'Verification'
+    description = 'Generates the JUnit class that runs the Modelica test files'
+
+    def testClass = new File(generatedTestDir.get().asFile,
+        'org/jmodelica/test/modelica/junitgenerated/ModelicaCompilerTest.java')
+    def moduleArgument = jastaddModules.collect {
+        '"' + file(it).absolutePath.replace('\\', '/') + '"'
+    }.join(', ')
+
+    outputs.file testClass
+    inputs.property 'modules', moduleArgument
+
+    doLast {
+        testClass.parentFile.mkdirs()
+        testClass.text = """package org.jmodelica.test.modelica.junitgenerated;
+
+import org.junit.runner.RunWith;
+
+@RunWith(org.jmodelica.junit.TreeJModelicaRunner.class)
+public class ModelicaCompilerTest extends org.jmodelica.modelica.compiler.TestSpecification {
+
+    public ModelicaCompilerTest() {
+        super(${moduleArgument});
+    }
+
+    @Override
+    protected org.jmodelica.util.test.Assert createAssert() {
+        return new org.jmodelica.junit.JUnitAssert();
+    }
+}
+"""
+    }
+}
+
+sourceSets {
+    test {
+        java {
+            srcDirs = ['ModelicaFrontEnd/test/junit', generatedTestDir]
+        }
+    }
+}
+compileTestJava.dependsOn generateTests
+
+test {
+    maxHeapSize = '2g'
+    testLogging { events 'failed' }
+}

@@ -68,14 +68,16 @@ PLATFORM =
 JMODELICA_HOME = 
 
 # SUNDIALS home
-SUNDIALS_HOME = 
+SUNDIALS_HOME = $(JMODELICA_HOME)/ThirdParty/Sundials
 
 # Additional library directories
 EXT_LIB_DIRS =
 
 # Additional libraries
 EXT_LIBS = 
-EXTERNAL_LIBS = $(EXT_LIBS:%=-l%) -llapack -lblas -lgfortran
+# LAPACK and BLAS are static libraries in lib/RuntimeLibrary, and need no
+# Fortran runtime.
+EXTERNAL_LIBS = $(EXT_LIBS:%=-l%) -llapack -lblas
 
 # Additional include directories
 EXT_INC_DIRS =
@@ -97,8 +99,16 @@ CXX = g++
 # C Compiler command
 CC = gcc
 
+# Compiler flags that exist only on some architectures. SSE is there to keep
+# 32-bit x86 from computing in the 80-bit x87 registers.
+ifneq (,$(filter x86_64-% i%86-%,$(shell $(CC) -dumpmachine)))
+ARCH_CFLAGS = -msse2 -mfpmath=sse
+endif
+
 # C Compiler options
-CFLAGS = -std=c89 -pedantic -fPIC -msse2 -mfpmath=sse
+# -ffp-contract=off: do not fuse multiply-add where the CPU has it, so a model
+# takes the same solver steps on every architecture.
+CFLAGS = -std=gnu11 -fPIC -ffp-contract=off $(ARCH_CFLAGS)
 
 SHARED_LDFLAGS = -dynamiclib -Wl,-rpath,@loader_path/ -pthread
 

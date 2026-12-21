@@ -77,20 +77,17 @@ PLATFORM_64 = -m64
 JMODELICA_HOME = 
 
 # SUNDIALS home
-SUNDIALS_HOME = 
+SUNDIALS_HOME = $(JMODELICA_HOME)/ThirdParty/Sundials
 
 # Additional library directories
 EXT_LIB_DIRS =
 
 # Additional libraries
 # The compiler is assumed to always include lapack since some runtime
-# configurations depends on it. Our lapack library is located in the
-# runtime library directory and depends on blas and gfortran. Blas 
-# should also be included from the runtime library directory. Gfortran
-# is found in the mingw configuration and we need to specify that we
-# want the static version.
+# configurations depends on it. Our lapack and blas libraries are located in
+# the runtime library directory, and need no Fortran runtime.
 EXT_LIBS = 
-EXTERNAL_LIBS = $(EXT_LIBS:%=-l%) -llapack -lblas -l:libgfortran.a -l:libquadmath.a
+EXTERNAL_LIBS = $(EXT_LIBS:%=-l%) -llapack -lblas
 
 # Additional include directories
 EXT_INC_DIRS =
@@ -127,7 +124,7 @@ EXT_OPTION =
 CXXFLAGS = $(PLATFORM_FLAG) $(EXT_OPTION) 
 
 # C Compiler options
-CFLAGS = $(PLATFORM_FLAG) $(EXT_OPTION) -std=c89 -pedantic -msse2 -mfpmath=sse
+CFLAGS = $(PLATFORM_FLAG) $(EXT_OPTION) -std=gnu11 -ffp-contract=off -msse2 -mfpmath=sse
 
 SHARED_LDFLAGS = $(PLATFORM_FLAG) -shared
 
@@ -140,18 +137,16 @@ SUNDIALS_INC_DIR = $(SUNDIALS_HOME)/include
 # Directories with libraries
 JMI_LIB_DIR = ${JMODELICA_HOME}/lib
 RUNTIMELIBRARY_LIB_DIR = ${JMODELICA_HOME}/lib/RuntimeLibrary
-RUNTIMELIBRARY_LIB_DIR64 = ${JMODELICA_HOME}/lib/RuntimeLibrary64
+RUNTIMELIBRARY_LIB_DIR64 = ${JMODELICA_HOME}/lib/RuntimeLibrary
 MINPACK_LIB_DIR = ${JMODELICA_HOME}/ThirdParty/Minpack/lib
-MINPACK_LIB_DIR64 = ${JMODELICA_HOME}/ThirdParty/Minpack/lib64
+MINPACK_LIB_DIR64 = ${JMODELICA_HOME}/ThirdParty/Minpack/lib
 SUNDIALS_LIB_DIR = $(SUNDIALS_HOME)/lib
-SUNDIALS_LIB_DIR64 = $(SUNDIALS_HOME)/lib64
-WINPTHREADS_LIB_DIR = ${JMODELICA_HOME}/ThirdParty/winpthreads/lib/winpthreads
-WINPTHREADS_LIB_DIR64 = ${JMODELICA_HOME}/ThirdParty/winpthreads/lib/winpthreads64
+SUNDIALS_LIB_DIR64 = $(SUNDIALS_HOME)/lib
 
 # Flags needed for specific libs
 LIB_MINPACK  = "-L$(MINPACK_LIB_DIR)" -l:libcminpack.a
 LIB_SUNDIALS = "-L$(SUNDIALS_LIB_DIR)" -l:libsundials_kinsol.a -l:libsundials_nvecserial.a -l:libsundials_cvode.a
-LIB_PTHREADS = "-L$(WINPTHREADS_LIB_DIR)" -l:libwinpthread.a
+LIB_PTHREADS = -l:libwinpthread.a
 
 # Libraries necessary to link with jmi
 LIBS_FMU_STD = -static-libstdc++ -static-libgcc -ljmi "-L$(JMI_LIB_DIR)" $(EXT_LIB_DIRS) $(EXTERNAL_LIBS) -lModelicaExternalC -lzlib -ljmi
@@ -171,7 +166,7 @@ ceval:
 ifeq ($(PLATFORM),win32)
 	"$(MAKE)" -f "$(MAKEFILE)" EXT_OPTION=-mincoming-stack-boundary=2 ceval_
 else
-	"$(MAKE)" -f "$(MAKEFILE)" PLATFORM_FLAG=$(PLATFORM_64) "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" "WINPTHREADS_LIB_DIR=$(WINPTHREADS_LIB_DIR64)" ceval_
+	"$(MAKE)" -f "$(MAKEFILE)" PLATFORM_FLAG=$(PLATFORM_64) "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" ceval_
 endif
 
 ceval_: $(OBJS)
@@ -183,7 +178,7 @@ fmume10:
 ifeq ($(PLATFORM),win32)
 	"$(MAKE)" -f "$(MAKEFILE)" EXT_OPTION=-mincoming-stack-boundary=2 fmume10_
 else
-	"$(MAKE)" -f "$(MAKEFILE)" PLATFORM_FLAG=$(PLATFORM_64) "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" "WINPTHREADS_LIB_DIR=$(WINPTHREADS_LIB_DIR64)" fmume10_
+	"$(MAKE)" -f "$(MAKEFILE)" PLATFORM_FLAG=$(PLATFORM_64) "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" fmume10_
 endif
 
 fmume10_: $(OBJS)
@@ -195,11 +190,11 @@ fmucs10:
 ifeq ($(PLATFORM),win32)
 	"$(MAKE)" -f "$(MAKEFILE)" EXT_OPTION=-mincoming-stack-boundary=2 fmucs10_
 else
-	"$(MAKE)" -f "$(MAKEFILE)" PLATFORM_FLAG=$(PLATFORM_64) "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" "WINPTHREADS_LIB_DIR=$(WINPTHREADS_LIB_DIR64)" fmucs10_
+	"$(MAKE)" -f "$(MAKEFILE)" PLATFORM_FLAG=$(PLATFORM_64) "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" fmucs10_
 endif
 
 fmucs10_: $(OBJS)
-	mkdir "$(BINARY_MKDIR)"
+	if not exist "$(BINARY_MKDIR)" mkdir "$(BINARY_MKDIR)"
 	"$(CXX)" $(SHARED_LDFLAGS) $(CXXFLAGS) -o "$(SHARED)" $(OBJS) "-L${RUNTIMELIBRARY_LIB_DIR}" $(LIBS_FMUCS10)
 	$(RM) $(OBJS)
 
@@ -207,11 +202,11 @@ fmume20:
 ifeq ($(PLATFORM),win32)
 	"$(MAKE)" -f "$(MAKEFILE)" EXT_OPTION=-mincoming-stack-boundary=2 fmume20_
 else
-	"$(MAKE)" -f "$(MAKEFILE)" "PLATFORM_FLAG=$(PLATFORM_64)" "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" "WINPTHREADS_LIB_DIR=$(WINPTHREADS_LIB_DIR64)" fmume20_
+	"$(MAKE)" -f "$(MAKEFILE)" "PLATFORM_FLAG=$(PLATFORM_64)" "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" fmume20_
 endif
 
 fmume20_: $(OBJS)
-	mkdir $(BINARY_MKDIR)
+	if not exist "$(BINARY_MKDIR)" mkdir "$(BINARY_MKDIR)"
 	"$(CXX)" $(SHARED_LDFLAGS) $(CXXFLAGS) -o "$(SHARED)" $(OBJS) "-L${RUNTIMELIBRARY_LIB_DIR}" $(LIBS_FMU20)
 	$(RM) $(OBJS)
 
@@ -219,11 +214,11 @@ fmucs20:
 ifeq ($(PLATFORM),win32)
 	"$(MAKE)" -f "$(MAKEFILE)" EXT_OPTION=-mincoming-stack-boundary=2 fmucs20_
 else
-	"$(MAKE)" -f "$(MAKEFILE)" "PLATFORM_FLAG=$(PLATFORM_64)" "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" "WINPTHREADS_LIB_DIR=$(WINPTHREADS_LIB_DIR64)" fmucs20_
+	"$(MAKE)" -f "$(MAKEFILE)" "PLATFORM_FLAG=$(PLATFORM_64)" "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" fmucs20_
 endif
 
 fmucs20_: $(OBJS)
-	mkdir $(BINARY_MKDIR)
+	if not exist "$(BINARY_MKDIR)" mkdir "$(BINARY_MKDIR)"
 	"$(CXX)" $(SHARED_LDFLAGS) $(CXXFLAGS) -o "$(SHARED)" $(OBJS) "-L${RUNTIMELIBRARY_LIB_DIR}" $(LIBS_FMU20)
 	$(RM) $(OBJS)
 
@@ -231,11 +226,11 @@ fmumecs20:
 ifeq ($(PLATFORM),win32)
 	"$(MAKE)" -f "$(MAKEFILE)" EXT_OPTION=-mincoming-stack-boundary=2 fmucs20_
 else
-	"$(MAKE)" -f "$(MAKEFILE)" PLATFORM_FLAG=$(PLATFORM_64) "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" "WINPTHREADS_LIB_DIR=$(WINPTHREADS_LIB_DIR64)" fmucs20_
+	"$(MAKE)" -f "$(MAKEFILE)" PLATFORM_FLAG=$(PLATFORM_64) "RUNTIMELIBRARY_LIB_DIR=$(RUNTIMELIBRARY_LIB_DIR64)" "MINPACK_LIB_DIR=$(MINPACK_LIB_DIR64)" "SUNDIALS_LIB_DIR=$(SUNDIALS_LIB_DIR64)" fmucs20_
 endif
 
 fmumecs20_: $(OBJS)
-	mkdir $(BINARY_MKDIR)
+	if not exist "$(BINARY_MKDIR)" mkdir "$(BINARY_MKDIR)"
 	"$(CXX)" $(SHARED_LDFLAGS) $(CXXFLAGS) -o "$(SHARED)" $(OBJS) "-L${RUNTIMELIBRARY_LIB_DIR}" $(LIBS_FMU20)
 	$(RM) $(OBJS)
 

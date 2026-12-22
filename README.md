@@ -37,7 +37,7 @@ For Python 3.10 and later there are wheels on the same page, which contain all o
 this. pip finds the one for your platform:
 
 ```sh
-pip install --no-index --find-links https://github.com/JModelica/JModelica/releases/expanded_assets/2.15.0-rc1 jmodelica
+pip install --no-index --find-links https://github.com/JModelica/JModelica/releases/expanded_assets/2.15.0 jmodelica
 ```
 
 ```python

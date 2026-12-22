@@ -171,7 +171,11 @@ jobs:
             on its own platform. The FMUs were simulated with FMPy and the
             results compared with known solutions.
 
-            **Not included yet:** `pyjmi` and Optimica.
+            The wheels also have the parts of `pyjmi` that do not need Optimica:
+            `pyjmi.log`, `pyjmi.optimization.dfo` and `pyjmi.ukf`. The last one
+            needs PyFMI.
+
+            **Not included yet:** Optimica (dynamic optimization) and the rest of `pyjmi`.
 
             What changed is in the
             [changelog](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/CHANGELOG.txt).

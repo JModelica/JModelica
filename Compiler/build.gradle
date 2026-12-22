@@ -71,18 +71,32 @@ def jastaddModules = [
     'ModelicaCompiler',
 ]
 
+// The Optimica compiler is the Modelica compiler with three more modules, from
+// `oc_set.modules` in OptimicaCompiler/build-set.xml. They add to the classes of
+// the others, so all twelve are generated again, in the package
+// org.jmodelica.optimica, and the Modelica compiler stays as it is.
+def optimicaModules = [
+    'OptimicaFrontEnd',
+    'OptimicaFMUXBackEnd',
+    'OptimicaCompiler',
+]
+def optimicaSrcDir = layout.buildDirectory.dir("generated/optimica/java")
+
+// Each closure below makes one step of the build for one of the two compilers.
+// `language` is `modelica` or `optimica`, and names the Java package.
+
 // JastAdd Task
-task generateJastAdd(type: JavaExec) {
+def jastAddTask = { String taskName, String language, List modules, srcDir -> tasks.register(taskName, JavaExec) {
     group = 'Build'
-    description = 'Generates AST classes using JastAdd'
+    description = "Generates the AST classes of the ${language.capitalize()} compiler using JastAdd"
 
     classpath = configurations.jastadd
     mainClass = 'org.jastadd.JastAdd'
 
-    def outputDir = generatedSrcDir.get().asFile
-    def packagePath = 'org.jmodelica.modelica.compiler' // Derived from build-base.xml logic
+    def outputDir = srcDir.get().asFile
+    def packagePath = "org.jmodelica.${language}.compiler" // Derived from build-base.xml logic
 
-    def jastaddTrees = jastaddModules.collect { module ->
+    def jastaddTrees = modules.collect { module ->
         fileTree(dir: "${module}/src/jastadd",
                  include: ['**/*.ast', '**/*.jadd', '**/*.jrag'])
     }
@@ -132,40 +146,64 @@ task generateJastAdd(type: JavaExec) {
                       .each { file -> args += file.absolutePath }
         }
     }
-}
+
+    if (language != 'modelica') {
+        doLast {
+            // Two of the .jrag files import OptionRegistry by its full name.
+            // Every compiler has its own, so point them to that one, as the
+            // `java_replace` in ModelicaCompiler/build-module.xml does.
+            fileTree(dir: outputDir, include: '**/*.java').each { file ->
+                def text = file.getText('UTF-8')
+                def replaced = text.replace('org.jmodelica.modelica.compiler.generated.',
+                                            "${packagePath}.generated.")
+                if (replaced != text) {
+                    file.setText(replaced, 'UTF-8')
+                }
+            }
+        }
+    }
+} }
+
+def generateJastAdd = jastAddTask('generateJastAdd', 'modelica', jastaddModules, generatedSrcDir)
+def generateOptimicaJastAdd = jastAddTask('generateOptimicaJastAdd', 'optimica',
+    jastaddModules + optimicaModules, optimicaSrcDir)
 
 // Parser Generation Task (Beaver)
-task generateParser {
+//
+// `tail` is a .parser file with more productions, which are added to those of
+// Modelica.parser.
+def parserTask = { String taskName, String language, String parserName, File tail, srcDir -> tasks.register(taskName) {
     group = 'Build'
-    description = 'Generates Parser classes using Beaver'
+    description = "Generates the class ${parserName} of the ${language.capitalize()} compiler using Beaver"
     
-    def parserDir = layout.buildDirectory.dir("parsers").get().asFile
-    def outputDir = generatedSrcDir.get().asFile
+    def parserDir = layout.buildDirectory.dir("parsers/${language}").get().asFile
+    def outputDir = srcDir.get().asFile
     def modelicaFrontEndDir = file('ModelicaFrontEnd/src/parser')
     
     inputs.files(fileTree(dir: modelicaFrontEndDir, include: ['*.parser', '*.beaver']))
+    if (tail != null) {
+        inputs.file tail
+    }
     outputs.dir outputDir
 
     doLast {
         parserDir.mkdirs()
         outputDir.mkdirs()
 
-        // 1. Copy Modelica.parser
-        def parserFile = new File(parserDir, 'ModelicaParser.parser')
-        copy {
-            from new File(modelicaFrontEndDir, 'Modelica.parser')
-            into parserDir
-            rename 'Modelica.parser', 'ModelicaParser.parser'
+        // 1. Read Modelica.parser, and what is added to it
+        def parserFile = new File(parserDir, "${parserName}.parser")
+        def parserContent = new File(modelicaFrontEndDir, 'Modelica.parser').text
+        if (tail != null) {
+            parserContent += '\n' + tail.text
         }
 
         // 2. Replace tokens
-        def parserContent = parserFile.text
-        parserContent = parserContent.replace('$PARSER_PACKAGE$', 'org.jmodelica.modelica.parser')
-        parserContent = parserContent.replace('$AST_PACKAGE$', 'org.jmodelica.modelica.compiler')
+        parserContent = parserContent.replace('$PARSER_PACKAGE$', "org.jmodelica.${language}.parser")
+        parserContent = parserContent.replace('$AST_PACKAGE$', "org.jmodelica.${language}.compiler")
         parserFile.text = parserContent
 
         // 3. Translate to .raw.beaver
-        def rawBeaverFile = new File(parserDir, 'ModelicaParser.raw.beaver')
+        def rawBeaverFile = new File(parserDir, "${parserName}.raw.beaver")
         execOps.javaexec {
             classpath = files('../ThirdParty/JastAdd/JastAddParser.jar', 'ModelicaFrontEnd/ThirdParty/Beaver/lib/beaver-rt.jar')
             mainClass = 'Main'
@@ -174,7 +212,7 @@ task generateParser {
 
         // 4. Concat header + raw
         def headerFile = new File(modelicaFrontEndDir, 'Modelica_header.beaver')
-        def finalBeaverFile = new File(parserDir, 'ModelicaParser.beaver')
+        def finalBeaverFile = new File(parserDir, "${parserName}.beaver")
         finalBeaverFile.text = headerFile.text + "\n" + rawBeaverFile.text
 
         // 5. Run Beaver
@@ -192,17 +230,24 @@ task generateParser {
             ]
         }
     }
-}
+} }
+
+def generateParser = parserTask('generateParser', 'modelica', 'ModelicaParser', null, generatedSrcDir)
+// The Optimica compiler reads Modelica files with the Modelica parser.
+def generateOptimicaModelicaParser = parserTask('generateOptimicaModelicaParser', 'optimica',
+    'ModelicaParser', null, optimicaSrcDir)
+def generateOptimicaParser = parserTask('generateOptimicaParser', 'optimica',
+    'OptimicaParser', file('OptimicaFrontEnd/src/parser/Optimica.parser'), optimicaSrcDir)
 
 // JFlex Task
-task generateJFlex {
+def jflexTask = { String taskName, String language, List frontEnds, srcDir -> tasks.register(taskName) {
     group = 'Build'
-    description = 'Generates Scanner classes using JFlex'
+    description = "Generates the scanner classes of the ${language.capitalize()} compiler using JFlex"
 
-    def outputDir = generatedSrcDir.get().asFile
-    def tempDir = layout.buildDirectory.dir("flex-temp").get().asFile
+    def outputDir = srcDir.get().asFile
+    def tempDir = layout.buildDirectory.dir("flex-temp/${language}").get().asFile
     
-    inputs.files fileTree(dir: 'ModelicaFrontEnd/src/parser', include: '**/*.flex')
+    frontEnds.each { inputs.files fileTree(dir: "${it}/src/parser", include: '**/*.flex') }
 
     outputs.dir outputDir
 
@@ -216,8 +261,8 @@ task generateJFlex {
             // Copy and replace tokens
             def tempFile = new File(tempDir, file.name)
             def content = file.text
-            content = content.replace('\$PARSER_PACKAGE\$', 'org.jmodelica.modelica.parser')
-            content = content.replace('\$AST_PACKAGE\$', 'org.jmodelica.modelica.compiler')
+            content = content.replace('\$PARSER_PACKAGE\$', "org.jmodelica.${language}.parser")
+            content = content.replace('\$AST_PACKAGE\$', "org.jmodelica.${language}.compiler")
             tempFile.text = content
             
             // Run JFlex on processed file
@@ -228,18 +273,22 @@ task generateJFlex {
             }
         }
     }
-}
+} }
+
+def generateJFlex = jflexTask('generateJFlex', 'modelica', ['ModelicaFrontEnd'], generatedSrcDir)
+def generateOptimicaJFlex = jflexTask('generateOptimicaJFlex', 'optimica',
+    ['ModelicaFrontEnd', 'OptimicaFrontEnd'], optimicaSrcDir)
 
 // Generates OptionRegistry.java from the *.options files of every module, with
 // the same generator the Ant build used. It carries each option's type
 // (compiler or runtime), category, limits and test default, all of which the
 // compiler acts on: only options of type `runtime` become parameters of an FMU.
-task generateOptions(type: JavaExec) {
+def optionsTask = { String taskName, String language, List modules, srcDir -> tasks.register(taskName, JavaExec) {
     group = 'Build'
-    description = 'Generates OptionRegistry.java from the module option files'
+    description = "Generates OptionRegistry.java of the ${language.capitalize()} compiler from the module option files"
 
-    def optionsPackage = 'org.jmodelica.modelica.compiler.generated'
-    def outputDir = layout.buildDirectory.dir("generated/java/${optionsPackage.replace('.', '/')}").get().asFile
+    def optionsPackage = "org.jmodelica.${language}.compiler.generated"
+    def outputDir = srcDir.get().dir(optionsPackage.replace('.', '/')).asFile
 
     classpath = sourceSets.optionsTool.runtimeClasspath
     mainClass = 'org.jmodelica.build.options.OptionsAggregator'
@@ -249,10 +298,10 @@ task generateOptions(type: JavaExec) {
         outputDir.absolutePath,
         optionsPackage,
         file('ModelicaCompiler').absolutePath,
-        jastaddModules.collect { "[${file(it).absolutePath}]" }.join(',')
+        modules.collect { "[${file(it).absolutePath}]" }.join(',')
     ]
 
-    inputs.files(jastaddModules.collect { fileTree(dir: it, include: '*.options') })
+    inputs.files(modules.collect { fileTree(dir: it, include: '*.options') })
     outputs.file new File(outputDir, 'OptionRegistry.java')
 
     doFirst { outputDir.mkdirs() }
@@ -262,7 +311,11 @@ task generateOptions(type: JavaExec) {
             throw new GradleException('OptionRegistry.java was generated without any options')
         }
     }
-}
+} }
+
+def generateOptions = optionsTask('generateOptions', 'modelica', jastaddModules, generatedSrcDir)
+def generateOptimicaOptions = optionsTask('generateOptimicaOptions', 'optimica',
+    jastaddModules + optimicaModules, optimicaSrcDir)
 
 compileJava.dependsOn generateJastAdd, generateParser, generateJFlex, generateOptions
 
@@ -276,19 +329,45 @@ task libs(type: Copy) {
 }
 assemble.dependsOn libs
 
+// The Optimica compiler, in a jar of its own. It needs Compiler.jar, for the
+// classes outside the two generated packages. It is not in build/libs, because
+// everything there is released, and `assemble` does not make it.
+sourceSets {
+    optimica {
+        java {
+            srcDirs = [optimicaSrcDir]
+        }
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath
+        runtimeClasspath += sourceSets.main.output + configurations.runtimeClasspath
+    }
+}
+compileOptimicaJava.dependsOn generateOptimicaJastAdd, generateOptimicaModelicaParser,
+    generateOptimicaParser, generateOptimicaJFlex, generateOptimicaOptions
+
+tasks.register('optimicaJar', Jar) {
+    group = 'Build'
+    description = 'Builds the Optimica compiler, as build/optimica/OptimicaCompiler.jar'
+
+    from sourceSets.optimica.output
+    archiveFileName = 'OptimicaCompiler.jar'
+    destinationDirectory = layout.buildDirectory.dir('optimica')
+}
+
 // The compiler's own test-suite: several thousand test cases written as
 // annotations in the .mo files under each module's test/modelica directory.
 // Upstream's Ant build generated this one class, whose runner turns every
 // annotated model into a JUnit test.
 def generatedTestDir = layout.buildDirectory.dir('generated/test-java')
+def optimicaTestDir = layout.buildDirectory.dir('generated/optimica/test-java')
 
-task generateTests {
+def testsTask = { String taskName, String language, List modules, testDir -> tasks.register(taskName) {
     group = 'Verification'
-    description = 'Generates the JUnit class that runs the Modelica test files'
+    description = "Generates the JUnit class that runs the test files of the ${language.capitalize()} compiler"
 
-    def testClass = new File(generatedTestDir.get().asFile,
-        'org/jmodelica/test/modelica/junitgenerated/ModelicaCompilerTest.java')
-    def moduleArgument = jastaddModules.collect {
+    def className = "${language.capitalize()}CompilerTest"
+    def testClass = new File(testDir.get().asFile,
+        "org/jmodelica/test/${language}/junitgenerated/${className}.java")
+    def moduleArgument = modules.collect {
         '"' + file(it).absolutePath.replace('\\', '/') + '"'
     }.join(', ')
 
@@ -297,14 +376,14 @@ task generateTests {
 
     doLast {
         testClass.parentFile.mkdirs()
-        testClass.text = """package org.jmodelica.test.modelica.junitgenerated;
+        testClass.text = """package org.jmodelica.test.${language}.junitgenerated;
 
 import org.junit.runner.RunWith;
 
 @RunWith(org.jmodelica.junit.TreeJModelicaRunner.class)
-public class ModelicaCompilerTest extends org.jmodelica.modelica.compiler.TestSpecification {
+public class ${className} extends org.jmodelica.${language}.compiler.TestSpecification {
 
-    public ModelicaCompilerTest() {
+    public ${className}() {
         super(${moduleArgument});
     }
 
@@ -315,7 +394,11 @@ public class ModelicaCompilerTest extends org.jmodelica.modelica.compiler.TestSp
 }
 """
     }
-}
+} }
+
+def generateTests = testsTask('generateTests', 'modelica', jastaddModules, generatedTestDir)
+// Only the tests of its own modules. Those of the others are for Modelica.
+def generateOptimicaTests = testsTask('generateOptimicaTests', 'optimica', optimicaModules, optimicaTestDir)
 
 sourceSets {
     test {
@@ -323,10 +406,28 @@ sourceSets {
             srcDirs = ['ModelicaFrontEnd/test/junit', generatedTestDir]
         }
     }
+    optimicaTest {
+        java {
+            srcDirs = [optimicaTestDir]
+        }
+        compileClasspath += sourceSets.optimica.output + sourceSets.optimica.compileClasspath
+        runtimeClasspath += sourceSets.optimica.output + sourceSets.optimica.runtimeClasspath
+    }
 }
 compileTestJava.dependsOn generateTests
+compileOptimicaTestJava.dependsOn generateOptimicaTests
 
-test {
+tasks.register('optimicaTest', Test) {
+    group = 'Verification'
+    description = 'Runs the tests of the Optimica compiler'
+
+    testClassesDirs = sourceSets.optimicaTest.output.classesDirs
+    classpath = sourceSets.optimicaTest.runtimeClasspath
+    inputs.files(optimicaModules.collect { fileTree(dir: "${it}/test/modelica") })
+}
+check.dependsOn optimicaJar, optimicaTest
+
+tasks.withType(Test).configureEach {
     maxHeapSize = '2g'
     // The repository root is close enough to an installation: what the tests
     // use of it is the Modelica Standard Library in ThirdParty/MSL.

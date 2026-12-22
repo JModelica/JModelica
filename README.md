@@ -95,7 +95,8 @@ python3 tools/build_wheel.py dist/staging/jmodelica-0-dev-*
 On Windows, also give `package_portable.py` a MinGW-w64 to include, with
 `--mingw-dir`; see `.github/workflows/bundle.yml`.
 
-`./gradlew test` in `Compiler` runs the compiler's own tests, more than 4000.
+`./gradlew test` in `Compiler` runs the compiler's own tests, more than 4000, and
+`./gradlew optimicaTest` those of the Optimica compiler.
 Contributors should read [AGENTS.md](AGENTS.md).
 
 ## License

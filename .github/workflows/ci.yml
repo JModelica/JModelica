@@ -172,12 +172,15 @@ jobs:
           # empty, Gradle still reports success.
           python - <<'EOF'
           import glob, re, sys
-          total = 0
-          for name in glob.glob("Compiler/build/test-results/test/*.xml"):
-              with open(name, encoding="utf-8") as file:
-                  total += int(re.search(r'tests="(\d+)"', file.read(4000)).group(1))
-          print(f"{total} tests")
-          sys.exit(total < 4000)
+          few = False
+          for suite, least in (("test", 4000), ("optimicaTest", 36)):
+              total = 0
+              for name in glob.glob(f"Compiler/build/test-results/{suite}/*.xml"):
+                  with open(name, encoding="utf-8") as file:
+                      total += int(re.search(r'tests="(\d+)"', file.read(4000)).group(1))
+              print(f"{suite}: {total} tests")
+              few |= total < least
+          sys.exit(few)
           EOF
 
       - name: Upload the test report

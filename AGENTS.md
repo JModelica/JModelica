@@ -82,13 +82,17 @@ A build without them is a valid build. Do not add them as hard requirements.
    uses; `pyjmi.common` is the installed PyFMI's.
 2. **Cython/NumPy 2.x.** `external/PyFMI` and `external/Assimulo` predate the
    NumPy 2 C API.
-3. **Optimica** is not packaged or tested.
+3. **Optimica** is not packaged. `./gradlew build` makes its compiler, as
+   `Compiler/build/optimica/OptimicaCompiler.jar`, and runs the tests in
+   `Compiler/OptimicaFrontEnd/test`; `assemble` does not. Nothing uses that jar yet
+   (issue #24).
 
 ## 4. Testing
 
 ```bash
 ctest --test-dir build --output-on-failure   # C runtime
 cd Compiler && ./gradlew test                # compiler unit + JUnit tests
+cd Compiler && ./gradlew optimicaTest        # the same for the Optimica compiler
 python -m pytest Python/tests                # Python layer; needs an installation, see the
                                              # test, and PyFMI or it skips some
 ```

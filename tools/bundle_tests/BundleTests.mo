@@ -28,6 +28,19 @@ package BundleTests
     error = abs(u[1] - 1) + abs(u[2] - 2) + abs(u[3] - 3);
   end LinearSystem;
 
+  model SparseLoop "Sparse Jacobian, for a linear loop that solves more than 100 variables. Every x is 1"
+    parameter Integer n = 250;
+    Real a = 0.5 + 0.1 * sin(time);
+    Real x[n];
+    output Real error;
+  equation
+    x[1] = a * x[n] + 1 - a;
+    for i in 2:n loop
+      x[i] = a * x[i - 1] + 1 - a;
+    end for;
+    error = max(abs(x[i] - 1) for i in 1:n);
+  end SparseLoop;
+
   model Bounce "State events. The first impact is at sqrt(2 * h / g) = 0.4515 s"
     parameter Real g = 9.81;
     Real h(start = 1, fixed = true);

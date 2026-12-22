@@ -132,10 +132,10 @@ jmi_matrix_sparse_csc_t *jmi_linear_solver_create_sparse_matrix(jmi_int_t rows, 
 void jmi_linear_solver_delete_sparse_matrix(jmi_matrix_sparse_csc_t *A);
 
 typedef struct jmi_jacobian_quadrant {
-    void  (*dim)(void);
-    void  (*col)(void);
-    void  (*row)(void);
-    void  (*eval)(void);
+    void  (*dim)(jmi_int_t **jac);
+    void  (*col)(jmi_int_t **jac);
+    void  (*row)(jmi_int_t **jac);
+    void  (*eval)(jmi_t *jmi, jmi_real_t **jac);
 } jmi_jacobian_quadrant_t;
 
 typedef struct jmi_jacobian_quadrants {

@@ -54,6 +54,7 @@ CASES = [
     Case("BundleTests.NonlinearLoop", "cs", "2.0", 1.0, {"residual": (0.0, 1e-5)}),
     Case("BundleTests.LinearSystem", "me", "2.0", 1.0, {"error": (0.0, 1e-9)}),
     Case("BundleTests.SparseLoop", "cs", "2.0", 1.0, {"error": (0.0, 1e-9)}),
+    Case("BundleTests.DynamicStates", "cs", "2.0", 2.0, {"x": (0.765391, 1e-3), "y": (-0.643565, 1e-3)}),
     Case("BundleTests.Bounce", "cs", "2.0", 1.0,
          {"firstImpact": (math.sqrt(2 / 9.81), 1e-4)}),
     Case("BundleTests.Table", "me", "2.0", 1.5, {"y": (2.5, 1e-6)}),

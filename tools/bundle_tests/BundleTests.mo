@@ -41,6 +41,22 @@ package BundleTests
     error = max(abs(x[i] - 1) for i in 1:n);
   end SparseLoop;
 
+  model DynamicStates "A pendulum in Cartesian coordinates. Its state has to change between x and y"
+    parameter Real L = 1;
+    parameter Real g = 9.81;
+    Real x(start = 0.8, fixed = true);
+    Real y(start = -0.6);
+    Real vx(start = 0, fixed = true);
+    Real vy;
+    Real lambda;
+  equation
+    der(x) = vx;
+    der(y) = vy;
+    der(vx) = lambda * x;
+    der(vy) = lambda * y - g;
+    x ^ 2 + y ^ 2 = L ^ 2;
+  end DynamicStates;
+
   model Bounce "State events. The first impact is at sqrt(2 * h / g) = 0.4515 s"
     parameter Real g = 9.81;
     Real h(start = 1, fixed = true);

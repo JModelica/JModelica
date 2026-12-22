@@ -30,7 +30,7 @@
 /* Lapack functions */
 extern void dgeqp3_(int* M, int* N, double* A, int* LDA, int* JPVT, double* TAU, double* WORK, int* LWORK, int* INFO );
 
-typedef int (*jmi_dynamic_state_coefficents_func_t)(jmi_t* jmi, jmi_real_t* residual);
+typedef void (*jmi_dynamic_state_coefficents_func_t)(jmi_t* jmi, jmi_real_t* residual);
 
 struct jmi_dynamic_state_set_t {
     jmi_int_t n_variables;

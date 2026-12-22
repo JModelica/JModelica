@@ -19,6 +19,7 @@
 #include <jmi.h>
 #include <jmi_math_ad.h>
 #include <jmi_block_residual.h>
+#include <jmi_dynamic_state.h>
 #include "ModelicaUtilities.h"
 #include "ModelicaStandardTables.h"
 

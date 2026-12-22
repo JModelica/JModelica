@@ -58,7 +58,7 @@ concurrency:
 
 env:
   # Branches that must never be swept into a pull request.
-  PROTECTED: 'master feature/modernization-checkpoint'
+  PROTECTED: 'master'
 
 jobs:
   survey:

@@ -17,10 +17,10 @@
 
 import os
 
-from scipy.io.matlab.mio import loadmat
+from scipy.io import loadmat
 import matplotlib.pyplot as plt
 import numpy as N
-from matplotlib.font_manager import fontManager, FontProperties
+from matplotlib.font_manager import FontProperties
 
 from pymodelica import compile_fmu
 from pyfmi import load_fmu
@@ -77,14 +77,12 @@ def run_demo(with_plots=True):
         plt.clf()
         plt.subplot(2,1,1)
         plt.plot(t_meas,u1)
-        plt.hold(True)
         plt.title('u1')
         plt.grid()
         plt.subplot(2,1,2)
         plt.plot(t_meas,u2)
         plt.title('u2')
         plt.xlabel('t[s]')
-        plt.hold(True)
         plt.grid()
         plt.show()
 

@@ -23,19 +23,27 @@ a function.
 import numpy as N
 import scipy as S
 import scipy.linalg
-import matplotlib.pyplot as plt
 import time
 import multiprocessing
 import logging
 import os
 
-import thread_feval as tf
+from . import thread_feval as tf
 
-try:
-    from openopt import NLP
-except ImportError:
-    pass
-    #print "Could not load OpenOpt package."
+def _start_and_bounds(xstart, lb, ub):
+    """
+    Check the starting point and the bounds, which can be None, and return them
+    as arrays of floats with one dimension.
+    """
+    xstart, lb, ub = [None if v is None else N.asarray(v, dtype=float).flatten()
+                      for v in (xstart, lb, ub)]
+    if lb is not None and ub is not None and N.any(lb >= ub):
+        raise ValueError('Lower bound must be smaller than upper bound.')
+    if lb is not None and N.any(xstart <= lb):
+        raise ValueError('xstart must be larger than lb.')
+    if ub is not None and N.any(xstart >= ub):
+        raise ValueError('xstart must be smaller than ub.')
+    return xstart, lb, ub
 
 def cost_evaluater_test(func, x, process="thread_0"):
     logging.basicConfig(level=logging.ERROR)
@@ -166,32 +174,14 @@ def nelme_modified(func,xstart,lb=None,ub=None,h=0.3,x_tol=1e-3,f_tol=1e-6,
             float
             The execution time for the solver in seconds.
     """
-    t0 = time.clock()
+    t0 = time.perf_counter()
     
-    # Check that lb < ub
-    if ub is not None:  # "None" < everything
-        if N.any(lb >= ub):
-            raise ValueError('Lower bound must be smaller than upper bound.')
-    
-    # Check that lb < xstart < ub 
-    if N.any(xstart <= lb):
-        raise ValueError('xstart must be larger than lb.')
-    if ub is not None:  # "None" < everything
-        if N.any(xstart >= ub):
-            raise ValueError('xstart must be smaller than ub.')
+    # Check the arguments, and convert them to float type arrays so that 
+    # len(xstart) can be used even if xstart is a scalar
+    xstart, lb, ub = _start_and_bounds(xstart, lb, ub)
     
     if nbr_cores is None:
         nbr_cores = multiprocessing.cpu_count()
-    
-    # Convert xstart to float type array and flatten it so that 
-    # len(xstart) can be used even if xstart is a scalar
-    xstart = N.asfarray(xstart).flatten()   
-    
-    # Do the same with lb and ub
-    if lb is not None:
-        lb = N.asfarray(lb).flatten()
-    if ub is not None:
-        ub = N.asfarray(ub).flatten()
     
     # Number of dimensions
     n = len(xstart)
@@ -263,7 +253,7 @@ def nelme_modified(func,xstart,lb=None,ub=None,h=0.3,x_tol=1e-3,f_tol=1e-6,
         # Save vertex function values for each iteration
         F_val.append(f_val)
         
-        t_temp = time.clock()
+        t_temp = time.perf_counter()
         t_now = t_temp - t0
         
         # CONVERGENCE TESTS
@@ -396,7 +386,7 @@ def nelme_modified(func,xstart,lb=None,ub=None,h=0.3,x_tol=1e-3,f_tol=1e-6,
     # Number of iterations
     nbr_iters = k
 
-    t1 = time.clock()
+    t1 = time.perf_counter()
     solve_time = t1 - t0
     
     # Print convergence results
@@ -564,34 +554,16 @@ def nelme(func,xstart,lb=None,ub=None,h=0.3,plot_con=False,plot_sim=False,
             The execution time for the solver in seconds.
     """
     
-    t0 = time.clock()
+    t0 = time.perf_counter()
     
-    # Check that lb < ub
-    if ub is not None:  # "None" < everything
-        if N.any(lb >= ub):
-            raise ValueError('Lower bound must be smaller than upper bound.')
-    
-    # Check that lb < xstart < ub 
-    if N.any(xstart <= lb):
-        raise ValueError('xstart must be larger than lb.')
-    if ub is not None:  # "None" < everything
-        if N.any(xstart >= ub):
-            raise ValueError('xstart must be smaller than ub.')
+    # Check the arguments, and convert them to float type arrays so that 
+    # len(xstart) can be used even if xstart is a scalar
+    xstart, lb, ub = _start_and_bounds(xstart, lb, ub)
     
     # Check that nbr of cores is provided if multithreading is to be used
     if type(func).__name__ != 'function':
         if nbr_cores is None:
             raise ValueError('The number of processor cores used must be provided.')
-    
-    # Convert xstart to float type array and flatten it so that 
-    # len(xstart) can be used even if xstart is a scalar
-    xstart = N.asfarray(xstart).flatten()   
-    
-    # Do the same with lb and ub
-    if lb is not None:
-        lb = N.asfarray(lb).flatten()
-    if ub is not None:
-        ub = N.asfarray(ub).flatten()
     
     # Number of dimensions
     n = len(xstart)
@@ -600,6 +572,9 @@ def nelme(func,xstart,lb=None,ub=None,h=0.3,plot_con=False,plot_sim=False,
     if n != 2:
         plot_con = False
         plot_sim = False
+    
+    if plot_con or plot_sim or plot_conv:
+        import matplotlib.pyplot as plt
     
     if plot_con:
         
@@ -715,7 +690,7 @@ def nelme(func,xstart,lb=None,ub=None,h=0.3,plot_con=False,plot_sim=False,
         # Save vertex function values for each iteration
         F_val.append(f_val)
         
-        t_temp = time.clock()
+        t_temp = time.perf_counter()
         t_now = t_temp - t0
         print(' ')
         print('Number of iterations: ' + str(k))
@@ -890,7 +865,7 @@ def nelme(func,xstart,lb=None,ub=None,h=0.3,plot_con=False,plot_sim=False,
     # Number of iterations
     nbr_iters = k
 
-    t1 = time.clock()
+    t1 = time.perf_counter()
     solve_time = t1 - t0
     
     # Plot convergence criteria
@@ -1032,33 +1007,15 @@ def seqbar(f,xstart,lb=None,ub=None,mu=0.1,plot=False,x_tol=1e-3,
             The execution time for the solver in seconds.
     """
     
-    t0 = time.clock()
+    t0 = time.perf_counter()
     
     # If no bounds are given this function should not be used
     if lb is None and ub is None:
         raise ValueError('No bounds given, use function nelme instead.')
     
-    # Check that lb < ub
-    if ub is not None:  # "None" < everything
-        if N.any(lb >= ub):
-            raise ValueError('Lower bound must be smaller than upper bound.')
-    
-    # Check that lb < xstart < ub 
-    if N.any(xstart <= lb):
-        raise ValueError('xstart must be larger than lb.')
-    if ub is not None:  # "None" < everything
-        if N.any(xstart >= ub):
-            raise ValueError('xstart must be smaller than ub.')
-    
-    # Convert xstart to float type array and flatten it so that 
+    # Check the arguments, and convert them to float type arrays so that 
     # len(xstart) can be used even if xstart is a scalar
-    xstart = N.asfarray(xstart).flatten()   
-    
-    # Do the same with lb and ub
-    if lb is not None:
-        lb = N.asfarray(lb).flatten()
-    if ub is not None:
-        ub = N.asfarray(ub).flatten()
+    xstart, lb, ub = _start_and_bounds(xstart, lb, ub)
     
     # Auxiliary function
     def q(x):
@@ -1082,6 +1039,9 @@ def seqbar(f,xstart,lb=None,ub=None,mu=0.1,plot=False,x_tol=1e-3,
     # If not two dimensions nothing should be plotted
     if n != 2:
         plot = False
+    
+    if plot:
+        import matplotlib.pyplot as plt
     
     # Number of iterations and function evaluations
     nbr_iters = 0
@@ -1212,7 +1172,7 @@ def seqbar(f,xstart,lb=None,ub=None,mu=0.1,plot=False,x_tol=1e-3,
     f_opt = f(x_opt)
     nbr_fevals += 1
         
-    t1 = time.clock()
+    t1 = time.perf_counter()
     solve_time = t1 - t0
     
     # Print convergence results
@@ -1241,243 +1201,6 @@ def seqbar(f,xstart,lb=None,ub=None,mu=0.1,plot=False,x_tol=1e-3,
     return x_opt, f_opt, nbr_iters, nbr_fevals, solve_time
 
 
-def de(f,lb,ub,plot=False,x_tol=1e-6,f_tol=1e-6,max_iters=1000,
-       max_fevals=10000,disp=True):
-    """
-    Minimize a function of one or more variables using the OpenOpt 
-    solver 'de' which is a GLP solver based on the Differential 
-    Evolution method. Handles box bound constraints. Can only be used if 
-    bounds (both lb and ub) are provided. Requires the OpenOpt package 
-    installed.
-    
-    Parameters::
-    
-        f -- 
-            callable f(x)
-            The objective function to be minimized.
-        
-        lb -- 
-            ndarray or scalar
-            The lower bound on x.
-    
-        ub --
-            ndarray or scalar
-            The upper bound on x.
-    
-        plot --
-            bool
-            Set to True if a graph of the objective function value over 
-            time is desired.
-            Default: False
-    
-        x_tol --
-            float
-            The tolerance for the termination criteria for x.
-            Default: 1e-6
-            
-        f_tol --
-            float
-            The tolerance for the termination criteria for the objective 
-            function.
-            Default: 1e-6
-        
-        max_iters --
-            int
-            The maximum number of iterations allowed.
-            Default: 1000
-            
-        max_fevals --
-            int
-            The maximum number of function evaluations allowed.
-            Default: 10000
-        
-        disp --
-            bool
-            Set to True to print convergence messages.
-            Default: True
-        
-    Returns::
-        
-        x_opt --
-            ndarray or scalar
-            The optimal point which minimizes the objective function.
-                
-        f_opt --
-            float
-            The minimal value of the objective function.
-        
-        nbr_iters --
-                int
-                The number of iterations performed.
-            
-        nbr_fevals --
-            int
-            The number of function evaluations made.
-            
-        solve_time --
-            float
-            The execution time for the solver in seconds.
-    """
-    
-    # Check that lb < ub
-    if N.any(lb >= ub):
-        raise ValueError('Lower bound must be smaller than upper bound.')
-    
-    if plot:
-        plt.figure()
-    
-    if disp:
-        iprint = 0
-    else:
-        iprint = -1
-    
-    # Construct the problem
-    p = GLP(f,lb=lb,ub=ub,maxIter=max_iters,maxFunEvals=max_fevals)
-    
-    # Solve the problem
-    solver = 'de'
-    r = p.solve(solver,plot=plot,xtol=x_tol,ftol=f_tol,iprint=iprint)
-    
-    # Get results   
-    x_opt, f_opt = r.xf, r.ff
-    d1 = r.evals
-    d2 = r.elapsed
-    nbr_iters = d1['iter']
-    nbr_fevals = d1['f']
-    solve_time = d2['solver_time']
-    
-    if disp:
-        print(' ')
-        print('Solver: OpenOpt solver ' + solver)
-        print(' ')
-        print('Number of iterations: ' + str(nbr_iters))
-        print('Number of function evaluations: ' + str(nbr_fevals))
-        print(' ')
-        print('Execution time: ' + str(solve_time))
-        print(' ')
-    
-    # Return results
-    return x_opt, f_opt, nbr_iters, nbr_fevals, solve_time
-
-
-def galileo(f,lb,ub,plot=False,x_tol=1e-6,f_tol=1e-6,max_iters=1000,
-            max_fevals=10000,disp=True):
-    """
-    Minimize a function of one or more variables using the OpenOpt 
-    solver 'galileo' which is a GLP solver based on a Genetic Algorithm. 
-    Handles box bound constraints. Can only be used if bounds (both lb 
-    and ub) are provided. Requires the OpenOpt package installed.
-    
-    Parameters::
-    
-        f -- 
-            callable f(x)
-            The objective function to be minimized.
-        
-        lb -- 
-            ndarray or scalar
-            The lower bound on x.
-    
-        ub --
-            ndarray or scalar
-            The upper bound on x.
-    
-        plot --
-            bool
-            Set to True if a graph of the objective function value over 
-            time is desired.
-            Default: False
-    
-        x_tol --
-            float
-            The tolerance for the termination criteria for x.
-            Default: 1e-6
-            
-        f_tol --
-            float
-            The tolerance for the termination criteria for the objective 
-            function.
-            Default: 1e-6
-        
-        max_iters --
-            int
-            The maximum number of iterations allowed.
-            Default: 1000
-            
-        max_fevals --
-            int
-            The maximum number of function evaluations allowed.
-            Default: 10000
-        
-        disp --
-            bool
-            Set to True to print convergence messages.
-            Default: True
-        
-    Returns::
-        
-        x_opt --
-            ndarray or scalar
-            The optimal point which minimizes the objective function.
-                
-        f_opt --
-            float
-            The minimal value of the objective function.
-        
-        nbr_iters --
-                int
-                The number of iterations performed.
-            
-        nbr_fevals --
-            int
-            The number of function evaluations made.
-            
-        solve_time --
-            float
-            The execution time for the solver in seconds.
-    """
-    
-    # Check that lb < ub
-    if N.any(lb >= ub):
-        raise ValueError('Lower bound must be smaller than upper bound.')
-    
-    if plot:
-        plt.figure()
-    
-    if disp:
-        iprint = 0
-    else:
-        iprint = -1
-    
-    # Construct the problem
-    p = GLP(f,lb=lb,ub=ub,maxIter=max_iters,maxFunEvals=max_fevals)
-    
-    # Solve the problem
-    solver = 'galileo'
-    r = p.solve(solver,plot=plot,xtol=x_tol,ftol=f_tol,iprint=iprint)
-    
-    # Get results   
-    x_opt, f_opt = r.xf, r.ff
-    d1 = r.evals
-    d2 = r.elapsed
-    nbr_iters = d1['iter']
-    nbr_fevals = d1['f']
-    solve_time = d2['solver_time']
-    
-    if disp:
-        print(' ')
-        print('Solver: OpenOpt solver ' + solver)
-        print(' ')
-        print('Number of iterations: ' + str(nbr_iters))
-        print('Number of function evaluations: ' + str(nbr_fevals))
-        print(' ')
-        print('Execution time: ' + str(solve_time))
-        print(' ')
-    
-    # Return results
-    return x_opt, f_opt, nbr_iters, nbr_fevals, solve_time
-
-
 def fmin(func,xstart=None,lb=None,ub=None,alg=None,plot=False,plot_conv=False,
          x_tol=1e-6,f_tol=1e-6,max_iters=1000,max_fevals=10000,disp=True,
          nbr_cores=None,debug=False):
@@ -1490,12 +1213,8 @@ def fmin(func,xstart=None,lb=None,ub=None,alg=None,plot=False,plot_conv=False,
            Nelder-Mead simplex method. Handles box bound constraints. 
            Can only be chosen if some bound (lb or ub or both) is 
            provided.
-        3. The OpenOpt solver 'de' which is a GLP solver based on the
-           Differential Evolution method. Handles box bound constraints. 
-           Can only be chosen if bounds (both lb and ub) are provided.
-        4. The OpenOpt solver 'galileo' which is a GLP solver based on a
-           Genetic Algorithm. Handles box bound constraints. Can only be 
-           chosen if bounds (both lb and ub) are provided.
+    Methods 3 and 4 were solvers from OpenOpt, a package that no longer 
+    exists. scipy.optimize.differential_evolution is an alternative.
            
     If the Nelder-Mead method is chosen, then all function evaluations in 
     the algorithm can be performed in separate processes (multiprocessing)
@@ -1549,10 +1268,6 @@ def fmin(func,xstart=None,lb=None,ub=None,alg=None,plot=False,plot_conv=False,
                 1 = The Nelder-Mead simplex method. 
                 2 = A sequential barrier function method which uses 
                     the Nelder-Mead simplex method. 
-                3 = The OpenOpt solver 'de' which is a GLP solver based 
-                    on the Differential Evolution method.
-                4 = The OpenOpt solver 'galileo' which is a GLP solver based 
-                    on a Genetic Algorithm.
             Default: None
         
         plot --
@@ -1568,14 +1283,6 @@ def fmin(func,xstart=None,lb=None,ub=None,alg=None,plot=False,plot_conv=False,
                             (for each mu-value) and the simplex is 
                             plotted in each Nelder-Mead iteration. The 
                             bounds are also plotted.
-                If alg = 3: A graphic output from OpenOpt is given where
-                            the objective function value is plotted over
-                            time. It also shows the name of the OpenOpt
-                            solver: "de".
-                If alg = 4: A graphic output from OpenOpt is given where
-                            the objective function value is plotted over
-                            time. It also shows the name of the OpenOpt
-                            solver: "galileo".
             NB: Only works for two dimensions.
             Default: False
         
@@ -1652,24 +1359,17 @@ def fmin(func,xstart=None,lb=None,ub=None,alg=None,plot=False,plot_conv=False,
     if alg is None:
         alg = 1
     
-    # Check that the choice of alg is allowed concerning lb and ub
-    if lb is None and ub is None:
-        if alg == 2:
-            raise ValueError('Method 2 can only be chosen if bounds are provided.')
-        if alg == 3:
-            raise ValueError('Method 3 can only be chosen if bounds are provided.')
-        if alg == 4:
-            raise ValueError('Method 4 can only be chosen if bounds are provided.')
-    elif lb is None or ub is None:
-        if alg == 3:
-            raise ValueError('Method 3 can only be chosen if both upper and lower bounds are provided.')
-        if alg == 4:
-            raise ValueError('Method 4 can only be chosen if both upper and lower bounds are provided.')
-                              
-    # Check that xstart is given if alg = 1 or 2                          
-    if alg == 1 or alg == 2:
-        if xstart is None:
-            raise ValueError('Methods 1 and 2 require a starting point.')
+    if alg == 3 or alg == 4:
+        raise NotImplementedError('Methods 3 and 4 need OpenOpt, which no longer exists. '
+                                  'Use scipy.optimize.differential_evolution instead.')
+    if alg != 1 and alg != 2:
+        raise ValueError('There is no method %s.' % alg)
+    
+    # Check that the required arguments are provided for the chosen method
+    if alg == 2 and lb is None and ub is None:
+        raise ValueError('Method 2 can only be chosen if bounds are provided.')
+    if xstart is None:
+        raise ValueError('Methods 1 and 2 require a starting point.')
     
     if type(func).__name__ != 'function':
         if alg != 1:
@@ -1693,17 +1393,6 @@ def fmin(func,xstart=None,lb=None,ub=None,alg=None,plot=False,plot_conv=False,
                                                                 max_fevals=max_fevals,
                                                                 disp=disp)
     
-    elif alg == 3:
-        x_opt,f_opt,nbr_iters,nbr_fevals,solve_time = de(func,lb,ub,plot=plot,x_tol=x_tol,
-                                                            f_tol=f_tol,max_iters=max_iters,
-                                                            max_fevals=max_fevals,disp=disp)
-    
-    else:
-        x_opt,f_opt,nbr_iters,nbr_fevals,solve_time = galileo(func,lb,ub,plot=plot,x_tol=x_tol,
-                                                            f_tol=f_tol,max_iters=max_iters,
-                                                            max_fevals=max_fevals,disp=disp)
-    
-    # Return results
     return x_opt, f_opt, nbr_iters, nbr_fevals, solve_time
 
 def quad_err_simple(t_meas,y_meas,t_sim,y_sim, w=None):
@@ -1799,6 +1488,8 @@ def quad_err(t_meas,y_meas,t_sim,y_sim,w=None):
             The quadratic error.
     """
     
+    t_meas,y_meas,t_sim,y_sim = [N.asarray(v) for v in (t_meas,y_meas,t_sim,y_sim)]
+    
     # The number of dimensions of y_meas
     dim1 = N.ndim(y_meas)
     
@@ -1869,11 +1560,11 @@ def quad_err(t_meas,y_meas,t_sim,y_sim,w=None):
         rest = t_sim[i+1:]
         if val in rest and val in t_meas:
             ind1 = t_sim == val
-            y_sim_val = y_sim[:,ind1]
             ind2 = t_meas == val
             if m == 1:
-                Y_sim[:,ind2] = sum(y_sim_val)*1.0/len(y_sim_val)
+                Y_sim[ind2] = N.mean(y_sim[ind1])
             else:
+                y_sim_val = y_sim[:,ind1]
                 vec = N.sum(y_sim_val,1)*1.0/N.size(y_sim_val,1)
                 for j in range(m):
                     Y_sim[j,ind2] = vec[j]

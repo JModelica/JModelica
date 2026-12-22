@@ -122,7 +122,7 @@ def simulate(fmu: Path, case: Case) -> dict[str, float]:
 def run_simulation(simulate_fmu, fmu: Path, case: Case):
     options = {"output_interval": case.stop_time / 100}
     if case.target == "me" and (platform.system(), platform.machine()) in (
-            ("Linux", "aarch64"), ("Darwin", "x86_64")):
+            ("Linux", "aarch64"), ("Darwin", "x86_64"), ("Windows", "ARM64")):
         # FMPy has no CVode for these platforms. Its own Euler method takes a step per
         # output, and needs small ones to stay within the same tolerances.
         # Co-Simulation FMUs have their own solver.

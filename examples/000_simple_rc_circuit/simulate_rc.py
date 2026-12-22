@@ -8,18 +8,9 @@ This example demonstrates:
 - Result plotting
 """
 
-import sys
 import os
 
-# Hack to fix pyfmi import issue where it expects 'fmi' module but it is 'pyfmi.fmi'
-try:
-    import pyfmi.fmi
-    sys.modules['fmi'] = pyfmi.fmi
-except ImportError:
-    pass
-
-from pymodelica import compile_fmu
-from pyjmi import load_fmu
+from pymodelica import compile_fmu, load_fmu
 import matplotlib.pyplot as plt
 import numpy as np
 

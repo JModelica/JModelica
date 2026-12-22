@@ -211,12 +211,22 @@ jobs:
           mv build build.hidden
           python tools/check_bundle.py "${workdir}"/jmodelica-*
 
+      - name: Build the Python wheel, and check that it works
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/build_wheel.py dist/staging/jmodelica-*
+          mv dist/staging staging.hidden
+          python -m pip install --quiet dist/*.whl pytest pytest-xdist
+          python -m pytest -q -n auto Python/tests
+
       - uses: actions/upload-artifact@v7
         with:
           name: jmodelica-${{ matrix.label }}
           path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.whl
             dist/*.sha256
           if-no-files-found: error
 
@@ -240,6 +250,8 @@ jobs:
           pip install --quiet -r tools/bundle_tests/requirements.txt
           mkdir /opt/jm && tar -xzf dist/*.tar.gz -C /opt/jm
           python tools/check_bundle.py /opt/jm/jmodelica-*
+          pip install --quiet dist/*.whl pytest pytest-xdist
+          python -m pytest -q -n auto Python/tests
 
   windows-arm:
     name: windows-x86_64 on Windows arm64

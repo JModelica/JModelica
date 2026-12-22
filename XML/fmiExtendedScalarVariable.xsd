@@ -20,7 +20,7 @@
 -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:exp="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" elementFormDefault="qualified" attributeFormDefault="unqualified">
 	<xs:include schemaLocation="fmiScalarVariable.xsd"/>
-	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" schemaLocation="daeExpressions.xsd"/>
+	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" schemaLocation="optExpressions.xsd"/>
 	<xs:complexType name="fmiExtendedScalarVariable">
 		<xs:annotation>
 			<xs:documentation>an extended version of the Scalar Variable defined in the FMI schema</xs:documentation>

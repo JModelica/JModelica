@@ -19,7 +19,7 @@
     <http://www.ibm.com/developerworks/library/os-cpl.html/> respectively.
 -->
 <xs:schema xmlns:fun="https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:exp="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" targetNamespace="https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd" elementFormDefault="qualified" attributeFormDefault="unqualified">
-	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" schemaLocation="daeExpressions.xsd"/>
+	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" schemaLocation="optExpressions.xsd"/>
 	<xs:complexType name="Statement">
 		<xs:annotation>
 			<xs:documentation>base statement</xs:documentation>
@@ -37,7 +37,7 @@
 			<xs:element name="Statements">
 				<xs:complexType>
 					<xs:sequence>
-						<xs:any namespace="##targetNamespace" minOccurs="0" maxOccurs="unbounded"/>
+						<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" minOccurs="0" maxOccurs="unbounded"/>
 					</xs:sequence>
 				</xs:complexType>
 			</xs:element>
@@ -116,7 +116,7 @@
 							</xs:annotation>
 							<xs:complexType>
 								<xs:sequence>
-									<xs:any namespace="##targetNamespace"/>
+									<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd"/>
 								</xs:sequence>
 							</xs:complexType>
 						</xs:element>

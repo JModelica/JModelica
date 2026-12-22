@@ -1,0 +1,142 @@
+/*
+Copyright (C) 2009 Modelon AB
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, version 3 of the License.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+package org.jmodelica.test.optimica;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+
+import java.io.File;
+import java.io.InputStream;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.zip.ZipFile;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.validation.Schema;
+import javax.xml.validation.SchemaFactory;
+
+import org.jmodelica.optimica.compiler.OptimicaCompiler;
+import org.jmodelica.optimica.compiler.generated.OptionRegistry;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
+
+/**
+ * Compiles optimization problems for the target fmux, with the template that
+ * users get. Checks the XML file against the schema in the directory XML, and
+ * that it declares all variables that it uses.
+ */
+public class ModelDescriptionTest {
+
+    private static final Path HOME = Paths.get(System.getenv("JMODELICA_HOME"));
+
+    private static final String EXP = "https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd";
+
+    /**
+     * File and class. Between them they have names with dots, temporary variables,
+     * if expressions, timed variables and free times.
+     */
+    private static final String[][] MODELS = {
+        { "CSTR.mop", "CSTR.CSTR_Opt" },
+        { "CSTR.mop", "CSTR.CSTR_Opt_MPC" },
+        { "IfExpTest.mop", "IfExpTestEvents" },
+        { "LagrangeCost.mop", "LagrangeCost.OptTest1" },
+        { "MinTimeProblems.mop", "MinTimeProblems.MinTimeProblem4" },
+        { "QuadTankPack.mop", "QuadTankPack.QuadTank_Opt" },
+        { "VDP.mop", "VDP_pack.VDP_Opt_Function" },
+    };
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    @Test
+    public void isValidAndComplete() throws Exception {
+        Schema schema = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)
+                .newSchema(HOME.resolve("XML/jmodelicaModelDescription.xsd").toFile());
+        StringBuilder errors = new StringBuilder();
+        for (String[] model : MODELS) {
+            try {
+                Document xml = parse(compile(model[0], model[1]));
+                schema.newValidator().validate(new DOMSource(xml));
+                Set<String> undeclared = undeclaredVariables(xml);
+                if (!undeclared.isEmpty()) {
+                    errors.append(model[1]).append(": not declared: ").append(undeclared).append('\n');
+                }
+            } catch (SAXException e) {
+                errors.append(model[1]).append(": ").append(e.getMessage()).append('\n');
+            }
+        }
+        assertEquals("", errors.toString());
+    }
+
+    private File compile(String file, String className) throws Exception {
+        OptionRegistry options = OptionRegistry.buildOptions();
+        options.setStringOption("MODELICAPATH", HOME.resolve("ThirdParty/MSL").toString());
+        OptimicaCompiler compiler = new OptimicaCompiler(options);
+        // JMODELICA_HOME is the source tree here, not an installation.
+        compiler.setDebugSrcIsHome(true);
+        Path source = HOME.resolve("Python/src/tests_jmodelica/files/Modelica").resolve(file);
+        File target = folder.newFolder(className);
+        compiler.compileFMUX(className, new String[] { source.toString() }, target.getPath());
+        return new File(target, className.replace('.', '_') + ".fmux");
+    }
+
+    private static Document parse(File fmux) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        try (ZipFile zip = new ZipFile(fmux);
+             InputStream xml = zip.getInputStream(zip.getEntry("modelDescription.xml"))) {
+            return factory.newDocumentBuilder().parse(xml);
+        }
+    }
+
+    /** The names in the equations and the optimization problem that are not in ModelVariables. */
+    private static Set<String> undeclaredVariables(Document xml) {
+        Set<String> declared = new HashSet<String>();
+        NodeList variables = xml.getElementsByTagName("ScalarVariable");
+        for (int i = 0; i < variables.getLength(); i++) {
+            declared.add(((Element) variables.item(i)).getAttribute("name"));
+        }
+        Set<String> used = new TreeSet<String>();
+        NodeList identifiers = xml.getElementsByTagNameNS(EXP, "Identifier");
+        for (int i = 0; i < identifiers.getLength(); i++) {
+            used.add(name((Element) identifiers.item(i)));
+        }
+        assertFalse(used.isEmpty());
+        used.removeAll(declared);
+        return used;
+    }
+
+    private static String name(Element identifier) {
+        StringBuilder name = new StringBuilder();
+        NodeList parts = identifier.getElementsByTagNameNS(EXP, "QualifiedNamePart");
+        for (int i = 0; i < parts.getLength(); i++) {
+            name.append(i == 0 ? "" : ".").append(((Element) parts.item(i)).getAttribute("name"));
+        }
+        return name.toString();
+    }
+
+}

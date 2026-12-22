@@ -408,7 +408,7 @@ sourceSets {
     }
     optimicaTest {
         java {
-            srcDirs = [optimicaTestDir]
+            srcDirs = ['OptimicaFMUXBackEnd/test/junit', optimicaTestDir]
         }
         compileClasspath += sourceSets.optimica.output + sourceSets.optimica.compileClasspath
         runtimeClasspath += sourceSets.optimica.output + sourceSets.optimica.runtimeClasspath
@@ -424,6 +424,9 @@ tasks.register('optimicaTest', Test) {
     testClassesDirs = sourceSets.optimicaTest.output.classesDirs
     classpath = sourceSets.optimicaTest.runtimeClasspath
     inputs.files(optimicaModules.collect { fileTree(dir: "${it}/test/modelica") })
+    // For ModelDescriptionTest
+    inputs.files fileTree('ModelicaFMUXBackEnd/templates'), fileTree('../XML'),
+        fileTree('../Python/src/tests_jmodelica/files/Modelica')
 }
 check.dependsOn optimicaJar, optimicaTest
 

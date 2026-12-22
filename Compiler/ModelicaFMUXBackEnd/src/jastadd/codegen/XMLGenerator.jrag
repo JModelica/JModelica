@@ -271,6 +271,16 @@ public class XMLGenerator extends GenericXMLGenerator {
             super("XML_variables", myGenerator, fclass);
         }
 
+        /**
+         * An FMU leaves out the temporary variables. The equations use them, so
+         * a file with equations has to declare them.
+         */
+        private boolean shouldGenerate(FVariable variable) {
+            return variable.shouldGenerateXMLVariable() ||
+                    fclass.myOptions().getBooleanOption("generate_xml_equations") &&
+                    variable.isTemporary() && !variable.isPreVariable() && !variable.isExternalObject();
+        }
+
         @Override
         public void generate(CodeStream genPrinter) {
             // get and sort all FVariables
@@ -278,7 +288,7 @@ public class XMLGenerator extends GenericXMLGenerator {
             Collections.sort(variables, new VariableNameComparator());
             
             for (FVariable variable : variables) {	
-                if (variable.shouldGenerateXMLVariable()) {
+                if (shouldGenerate(variable)) {
                     generateTagStart("ScalarVariable", genPrinter);
                     generateAttribute("name", variable.name(), genPrinter);
                     generateAttribute("valueReference", variable.valueReference(), genPrinter);
@@ -487,9 +497,9 @@ public class XMLGenerator extends GenericXMLGenerator {
 					if(variable.hasBindingExp()){
 						FExp expression = variable.getBindingExp();
 						genPrinter.println("\t\t<equ:BindingEquation>");
-						genPrinter.print("\t\t\t<equ:Parameter>");
-						variable.getFAccess().prettyPrint_XML(genPrinter,"\t\t\t");
-						genPrinter.println("</equ:Parameter>");
+						genPrinter.println("\t\t\t<equ:Parameter>");
+						variable.getFAccess().prettyPrint_XML(genPrinter,"\t\t\t\t");
+						genPrinter.println("\t\t\t</equ:Parameter>");
 						genPrinter.println("\t\t\t<equ:BindingExp>");
 						expression.prettyPrint_XML(genPrinter,"\t\t\t\t");
 						genPrinter.println("\t\t\t</equ:BindingExp>");
@@ -507,9 +517,9 @@ public class XMLGenerator extends GenericXMLGenerator {
 						}
 				
 						genPrinter.println("\t\t<equ:BindingEquation>");
-						genPrinter.print("\t\t\t<equ:Parameter>");
-						variable.getFAccess().prettyPrint_XML(genPrinter,"\t\t\t");
-						genPrinter.println("</equ:Parameter>");
+						genPrinter.println("\t\t\t<equ:Parameter>");
+						variable.getFAccess().prettyPrint_XML(genPrinter,"\t\t\t\t");
+						genPrinter.println("\t\t\t</equ:Parameter>");
 						genPrinter.println("\t\t\t<equ:BindingExp>");
 						expression.prettyPrint_XML(genPrinter,"\t\t\t\t");
 						genPrinter.println("\t\t\t</equ:BindingExp>");

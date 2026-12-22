@@ -19,7 +19,7 @@
     <http://www.ibm.com/developerworks/library/os-cpl.html/> respectively.
 -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:exp="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" elementFormDefault="qualified" attributeFormDefault="unqualified">
-	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" schemaLocation="daeExpressions.xsd"/>
+	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" schemaLocation="optExpressions.xsd"/>
 	<xs:include schemaLocation="fmiExtendedScalarVariable.xsd"/>
 	<xs:complexType name="jmodelicaScalarVariable">
 		<xs:annotation>

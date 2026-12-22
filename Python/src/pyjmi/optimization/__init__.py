@@ -18,4 +18,5 @@
 """
 The JModelica Python Optimization toolkit.
 """
-__all__ = ['ipopt','casadi_collocation','dfo','polynomial','mpc','realtimecontrol']
+# The others need Optimica.
+__all__ = ['dfo']

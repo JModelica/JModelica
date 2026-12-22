@@ -346,7 +346,8 @@ of that architecture, and the build compiles a model to an FMU.
 built with `jlink`, the compiler jars, the static runtime libraries and the
 Modelica Standard Library. Unpack anywhere, run `bin/jmodelica`, no installation
 and no system JDK. `tools/build_wheel.py` puts the same tree in a Python wheel,
-which is tested with `Python/tests`.
+which is tested with `Python/tests`: first without PyFMI, and then what needs PyFMI
+in an environment from conda-forge.
 
 Compiling a Modelica model to an FMU means compiling generated C, so a C compiler
 is needed too. The Windows archive includes MinGW-w64. On Linux and macOS the

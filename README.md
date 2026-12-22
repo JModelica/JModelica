@@ -61,8 +61,8 @@ docker run --rm -v "$PWD:/work" ghcr.io/jmodelica/jmodelica \
 |---|---|
 | Compiler, C runtime, FMI 1.0 and 2.0 export | Works; built and tested on every platform above |
 | Compiling from Python (`pymodelica`) | Works; tested in the same way |
-| Optimization from Python (`pyjmi`) | Being ported to Python 3, [#24](https://github.com/JModelica/JModelica/issues/24) |
-| Optimica (dynamic optimization) | Needs `pyjmi`, CasADi and Ipopt; not included yet |
+| Solver logs, derivative-free optimization and state estimation from Python (`pyjmi.log`, `pyjmi.optimization.dfo`, `pyjmi.ukf`) | Work; tested in the same way. The last needs [PyFMI](https://github.com/modelon-community/PyFMI) |
+| Optimica (dynamic optimization), and the rest of `pyjmi` | Not included yet, [#24](https://github.com/JModelica/JModelica/issues/24) |
 
 ## Building it
 

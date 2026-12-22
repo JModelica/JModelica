@@ -17,10 +17,10 @@
 
 import os
 
-from scipy.io.matlab.mio import loadmat
+from scipy.io import loadmat
 import matplotlib.pyplot as plt
 import numpy as N
-from matplotlib.font_manager import fontManager, FontProperties
+from matplotlib.font_manager import FontProperties
 
 from pyfmi import load_fmu
 from pyjmi.optimization import dfo

@@ -152,3 +152,19 @@ def test_command():
                           capture_output=True, text=True, check=True)
     with open(os.path.join(find_home(), "version.txt")) as version:
         assert done.stdout.strip() == version.read().strip()
+
+
+def test_works_without_other_packages():
+    script = '''
+import sys
+sys.modules.update(dict.fromkeys(["numpy", "scipy", "pyfmi", "jpype", "lxml"]))
+import pymodelica
+assert pymodelica.find_home()
+try:
+    import pymodelica.common
+except ImportError as e:
+    assert "needs PyFMI" in str(e)
+else:
+    raise AssertionError
+'''
+    subprocess.run([sys.executable, "-c", script], check=True)

@@ -17,10 +17,9 @@
 """
 This script creates a sub-directory to the current one, evaluates a function 
 in a certain point in the sub-directory and writes the result to a file.
-The script is executed with the os.system() command in the function run() 
-in the thread class FevalThread in thread_feval.py which is used for function
-evaluations in separate processes. The os.system() command is given four 
-input arguments: 
+The script is executed in a new process by the function run() in the thread 
+class FevalThread in thread_feval.py which is used for function evaluations 
+in separate processes. The command is given four input arguments: 
 1. 'func_eval.py' - the file to be executed
 2. The point x (in string representation) in which to evaluate the function
 3. The name of the file (string) in which the function is defined
@@ -41,7 +40,8 @@ for i in range(n):
 
 # Execute the file containing the definition of the function to be evaluated
 func_file_name = sys.argv[-2]
-exec(open(func_file_name).read())
+with open(func_file_name, encoding='utf-8') as func_file:
+    exec(compile(func_file.read(), func_file_name, 'exec'))
 
 # Get the actual function
 if func_file_name.endswith(".py"):
@@ -68,5 +68,5 @@ f_value = f(x)
 
 # Write the function value to a file
 result_file = open('f_value.txt','w')
-result_file.write(repr(f_value))
+result_file.write(repr(float(f_value)))
 result_file.close()

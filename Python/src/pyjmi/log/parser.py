@@ -21,21 +21,25 @@ Parser for the new JModelica FMU log format
 from xml import sax
 import re
 import numpy as np
-from tree import *
+from .tree import Node, Comment
 
 
 ## Leaf parser ##
 
-floatingpoint_re = "^[-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?$"
+floatingpoint_re = r"^[-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?$"
+not_finite_re    = r"^[-+]?(?:nan|inf(?:inity)?)(?:\([^)]*\))?$"
 integer_re       = "^[0-9]+$"
 quoted_string_re = '^"(?:[^"]|"")*"$'
 
 integer_pattern       = re.compile(integer_re)
 floatingpoint_pattern = re.compile(floatingpoint_re)
+not_finite_pattern    = re.compile(not_finite_re, re.IGNORECASE)
 quoted_string_pattern = re.compile(quoted_string_re)
 
-comma_re     = "((?:[^,']|(?:'[^']*'))*)(?:,|\Z)"
-semicolon_re = "((?:[^;']|(?:'[^']*'))*)(?:;|\Z)"
+# The text between separators. A separator between quotes is not one: the name of
+# a variable can be "x[1,2]", or "'a;b'".
+comma_re     = r"""(?:[^,"']|"[^"]*"|'[^']*'|["'])+"""
+semicolon_re = r"""(?:[^;"']|"[^"]*"|'[^']*'|["'])+"""
 
 comma_pattern     = re.compile(comma_re)
 semicolon_pattern = re.compile(semicolon_re)
@@ -47,28 +51,28 @@ def parse_value(text):
         return int(text)
     elif floatingpoint_pattern.match(text):
         return float(text)
+    elif not_finite_pattern.match(text):
+        # As printed by C, which can add something in parentheses to a NaN.
+        return float(text.partition('(')[0])
     else:
         if quoted_string_pattern.match(text):
             text = text[1:-1].replace('""','"')
         else:
             assert '"' not in text            
-#        return text
-        return text.encode('ascii', 'xmlcharrefreplace') # avoid printing all strings as u'...'
+        return text
 
 def parse_vector(text):
     text = text.strip()
     if text == "":
         return np.zeros(0)
-    parts = comma_pattern.split(text)
-    parts = parts[1::2]
+    parts = comma_pattern.findall(text)
     return np.asarray([parse_value(part) for part in parts])
 
 def parse_matrix(text):
     text = text.strip()
     if text == "":
         return np.zeros((0,0))
-    parts = semicolon_pattern.split(text)
-    parts = parts[1::2]
+    parts = semicolon_pattern.findall(text)
     return np.asarray([parse_vector(part) for part in parts])
     
 
@@ -168,12 +172,13 @@ def parse_jmi_log(filename, modulename = 'Model', accept_errors=False):
     Parse the XML contents of a JMI log and return the root node.
 
     modulename selects the module as recorded in the beginning of each line by
-    FMI Library. If accept_errors is True and a parse error occurs, the
+    FMI Library: 'Slave' for a co-simulation FMU with FMI 1.0, and 'Model' for
+    all others. If accept_errors is True and a parse error occurs, the
     results of parsing up to that point will be returned.
     """
     parser, handler = create_parser()
     try:
-        with open(filename, 'r') as f:
+        with open(filename, 'r', encoding='utf-8', errors='replace') as f:
             filter_jmi_log(parser.feed, f, modulename)
 
         parser.close()
@@ -193,8 +198,8 @@ def extract_jmi_log(destfilename, filename, modulename = 'Model'):
     modulename selects the module as recorded in the beginning of each line by
     FMI Library.
     """
-    with open(filename, 'r') as sourcefile:
-        with open(destfilename, 'w') as destfile:
+    with open(filename, 'r', encoding='utf-8', errors='replace') as sourcefile:
+        with open(destfilename, 'w', encoding='utf-8') as destfile:
             filter_jmi_log(destfile.write, sourcefile, modulename)
 
 def filter_jmi_log(write, sourcefile, modulename = 'Model'):

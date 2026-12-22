@@ -16,6 +16,7 @@
 #    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import threading
 import os
+import subprocess
 import sys
 import numpy as N
 
@@ -29,21 +30,14 @@ class FevalThread(threading.Thread):
 
     def run(self):
         curr_dir = os.path.dirname(os.path.abspath(__file__))
-        l = list()
-        for val in self.x:
-            l.append(str(val))
-        x_string = ' '.join(l)
-        eval_path = os.path.join(curr_dir, 'func_eval.py')
-        if not os.path.isfile(eval_path):
-            eval_path = os.path.join(curr_dir, 'func_eval.pyc')
-        python_path = sys.executable
-        cmd = ' '.join([python_path, eval_path, x_string, self.func_file_name, self.dir_name])
+        cmd = [sys.executable, os.path.join(curr_dir, 'func_eval.py')]
+        cmd += [str(val) for val in self.x] + [self.func_file_name, self.dir_name]
         if self.debug:
-            outfile = 'out_file_' + self.dir_name + '.txt'
-            errfile = 'err_file_' + self.dir_name + '.txt'
-            cmd = ' '.join([cmd, '>', outfile, '2>', errfile])
-            
-        self.retval = os.system(cmd)
+            with open('out_file_' + self.dir_name + '.txt', 'w') as outfile, \
+                 open('err_file_' + self.dir_name + '.txt', 'w') as errfile:
+                self.retval = subprocess.call(cmd, stdout=outfile, stderr=errfile)
+        else:
+            self.retval = subprocess.call(cmd)
 
 def feval(func_file_name,x,debug):
         """
@@ -83,9 +77,9 @@ def feval(func_file_name,x,debug):
                 th.join()
                 retval = th.retval
                 if retval != 0:
-                        raise OSError('Something went wrong with the function evaluation: os.system did not return 0.')
-                f_string = open(dir_name+'/f_value.txt').read()
-                fval = eval(f_string)
+                        raise OSError('Something went wrong with the function evaluation: the process did not return 0.')
+                with open(dir_name+'/f_value.txt') as result_file:
+                    fval = float(result_file.read())
         
         # Evaluation in several points	
         else:
@@ -105,9 +99,9 @@ def feval(func_file_name,x,debug):
                 for i in range(m):
                         retval = threads[i].retval
                         if retval != 0:
-                                raise OSError('Something went wrong with the function evaluation: os.system did not return 0.')
+                                raise OSError('Something went wrong with the function evaluation: the process did not return 0.')
                         dir_name = 'dir_'+str(i+1)
-                        f_string = open(dir_name+'/f_value.txt').read()
-                        fval[i] = eval(f_string)
+                        with open(dir_name+'/f_value.txt') as result_file:
+                            fval[i] = float(result_file.read())
         
         return fval

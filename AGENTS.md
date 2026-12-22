@@ -73,9 +73,13 @@ A build without them is a valid build. Do not add them as hard requirements.
 
 ### Known gaps
 
-1. **Python 2 → 3.** Compiling models with `pymodelica` works, and is what the
-   wheel contains. `pyjmi` and the in-process compiler (`compiler_wrappers.py`,
-   `compiler_interface.py`) are still Python 2 in parts (issue #24).
+1. **Python 2 → 3.** What works is in the wheel, and in the list `MODULES` in
+   `tools/build_wheel.py`: compiling models with `pymodelica`, `pyjmi.log`,
+   `pyjmi.optimization.dfo` and `pyjmi.ukf`. The rest of `pyjmi` needs Optimica, and
+   has not run on Python 3; the in-process compiler (`compiler_wrappers.py`,
+   `compiler_interface.py`) is still Python 2 in parts (issue #24).
+   `Python/src/common` is an old copy of `pyfmi.common` that only the legacy build
+   uses; `pyjmi.common` is the installed PyFMI's.
 2. **Cython/NumPy 2.x.** `external/PyFMI` and `external/Assimulo` predate the
    NumPy 2 C API.
 3. **Optimica** is not packaged or tested.
@@ -85,7 +89,8 @@ A build without them is a valid build. Do not add them as hard requirements.
 ```bash
 ctest --test-dir build --output-on-failure   # C runtime
 cd Compiler && ./gradlew test                # compiler unit + JUnit tests
-python -m pytest Python/tests                # Python layer; needs an installation, see the test
+python -m pytest Python/tests                # Python layer; needs an installation, see the
+                                             # test, and PyFMI or it skips some
 ```
 
 End-to-end check — this is the one that matters. It compiles models to FMUs with
@@ -194,6 +199,7 @@ Two checks say less than you might think:
   `Python/src/pymodelica` and `pyjmi` on every run. All of them do, so there is
   no list of exceptions (`tools/python3_baseline.txt`) any more. That a file
   compiles does not mean that it works: most of `pyjmi` has not run on Python 3.
+  What is in the wheel has, in the `bundles` jobs.
 - **Container images** are not built on a ref with no CMake, because the build
   would fail at `cmake -S .` before compiling anything. That failure carried no
   information; it is not evidence that the image builds.

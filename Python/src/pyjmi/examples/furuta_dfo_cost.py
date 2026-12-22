@@ -17,7 +17,7 @@
 
 import os
 
-from scipy.io.matlab.mio import loadmat
+from scipy.io import loadmat
 import numpy as N
 
 from pyfmi import load_fmu

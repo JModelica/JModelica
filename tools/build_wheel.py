@@ -7,9 +7,9 @@ else to install than a C compiler (and on Windows not even that):
     from pymodelica import compile_fmu
     fmu = compile_fmu("MyModel", "MyModel.mo", target="cs")
 
-The wheel is the pymodelica package from Python/src with the tree that
-package_portable.py assembled in pymodelica/home. It also installs a `jmodelica`
-command. Nothing in it depends on the version of Python.
+The wheel is the packages pymodelica and pyjmi from Python/src, as far as they work,
+with the tree that package_portable.py assembled in pymodelica/home. It also installs
+a `jmodelica` command. Nothing in it depends on the version of Python.
 
 Usage:
     python tools/package_portable.py --version 2.15.0
@@ -46,14 +46,29 @@ PLATFORM_TAGS = {
     "windows-x86_64": "win_amd64",
 }
 
-# What of Python/src/pymodelica works on Python 3 and is of use in a wheel.
+# What of Python/src works on Python 3, has tests in Python/tests, and is of use in a
+# wheel. pymodelica needs nothing else, pyjmi.log needs numpy, pyjmi.optimization.dfo
+# scipy, and pyjmi.ukf and the two common packages PyFMI.
 MODULES = [
-    "__init__.py",
-    "__main__.py",
-    "compiler.py",
-    "compiler_exceptions.py",
-    "compiler_logging.py",
-    "home.py",
+    "pymodelica/__init__.py",
+    "pymodelica/__main__.py",
+    "pymodelica/common/__init__.py",
+    "pymodelica/compiler.py",
+    "pymodelica/compiler_exceptions.py",
+    "pymodelica/compiler_logging.py",
+    "pymodelica/home.py",
+    "pyjmi/__init__.py",
+    "pyjmi/common/__init__.py",
+    "pyjmi/log/__init__.py",
+    "pyjmi/log/jmi_log.py",
+    "pyjmi/log/parser.py",
+    "pyjmi/log/prettyprinter.py",
+    "pyjmi/log/tree.py",
+    "pyjmi/optimization/__init__.py",
+    "pyjmi/optimization/dfo.py",
+    "pyjmi/optimization/func_eval.py",
+    "pyjmi/optimization/thread_feval.py",
+    "pyjmi/ukf.py",
 ]
 
 
@@ -112,7 +127,7 @@ def main() -> int:
     path = args.output / f"jmodelica-{version}-{tag}.whl"
     wheel = Wheel(path)
     for module in MODULES:
-        wheel.add(f"pymodelica/{module}", (ROOT / "Python/src/pymodelica" / module).read_bytes())
+        wheel.add(module, (ROOT / "Python/src" / module).read_bytes())
 
     for source in sorted(args.home.rglob("*")):
         if source.is_file():

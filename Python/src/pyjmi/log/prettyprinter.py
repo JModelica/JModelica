@@ -19,7 +19,7 @@ Prettyprinter for in memory log trees (as parsed by parser.py)
 """
 
 from numpy import ndarray
-from tree import *
+from .tree import Node, Comment
 
 def prettyprint(write, node):
     """Prettyprint a log node to the write callback write."""
@@ -46,5 +46,5 @@ def prettyprint(write, node):
         write(str(node))
 
 def prettyprint_to_file(destfilename, node):
-    with open(destfilename, 'w') as f:
+    with open(destfilename, 'w', encoding='utf-8') as f:
         prettyprint(f.write, node)

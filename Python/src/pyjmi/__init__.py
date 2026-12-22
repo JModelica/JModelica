@@ -17,71 +17,31 @@
 """
 The JModelica.org Python package for working with simulation and optimization of
 FMUs <http:/www.jmodelica.org/>
+
+What works is pyjmi.log, pyjmi.optimization.dfo, and with PyFMI also pyjmi.ukf and
+pyjmi.common. The rest needs Optimica and CasADi, and does not work on Python 3 yet:
+https://github.com/JModelica/JModelica/issues/24
 """
 
-__all__ = ['common', 'initialization', 'optimization', 'examples', 'casadi_interface', 'linearization', 'symbolic_elimination', 'logger_util', 'log', 'ukf']
-
-__version__=''
-
 import os
-import logging
-
-f = None
-try:
-    f = open(os.path.join(os.environ['JMODELICA_HOME'],'version.txt'), 'r')
-    __version__=f.readline().strip()
-except (IOError, KeyError):
-    logging.warning('Version file not found. Environment may be corrupt.')
-finally:
-    if f is not None:
-        f.close()   
-
-try:
-    _f = os.path.join(os.environ['JMODELICA_HOME'],'startup.py')
-    exec(open(_f).read())
-except IOError:
-    logging.warning('Startup script ''%s'' not found. Environment may be corrupt'
-                  % _f)
-
-
-import numpy as N
-
-# import pyjmi # Circular import?
-
-int = N.int32
-N.int = N.int32
 
 # Expose load_fmu from pymodelica which handles loading
-from pymodelica import load_fmu
+from pymodelica import load_fmu, __version__
 
-try:
-    ipopt_present = pyjmi.environ['IPOPT_HOME']
-except:
-    ipopt_present = False
-    
-#Import the model class allowing for users to type: from pyjmi import CasadiModel
-try:
-    import casadi
-    casadi_present = True
-except ImportError:
-    casadi_present = False
-if casadi_present:
-    try:
-        import modelicacasadi_wrapper
-        modelicacasadi_present = True
-    except ImportError:
-        modelicacasadi_present = False
-    if modelicacasadi_present:
-        from casadi_interface import (OptimizationProblem,
-                                      transfer_to_casadi_interface,
-                                      transfer_optimization_problem,
-                                      transfer_model,
-                                      CasadiModel)
+__all__ = ['load_fmu', 'get_files_path']
+
+_OPTIMICA = ('OptimizationProblem', 'transfer_to_casadi_interface',
+             'transfer_optimization_problem', 'transfer_model', 'CasadiModel')
+
+def __getattr__(name):
+    # Say what the matter is to a script that was written for JModelica.org 2.14.
+    if name in _OPTIMICA:
+        raise ImportError("pyjmi.%s needs Optimica and CasADi, which JModelica does not "
+                          "support on Python 3 yet: "
+                          "https://github.com/JModelica/JModelica/issues/24" % name)
+    raise AttributeError("module 'pyjmi' has no attribute %r" % name)
 
 def get_files_path():
-    """Get the absolute path to the example files directory."""
-    jmhome = os.environ.get('JMODELICA_HOME')
-    assert jmhome is not None, "You have to specify" \
-                               " JMODELICA_HOME environment" \
-                               " variable."
-    return os.path.join(jmhome, 'Python', 'pyjmi', 'examples', 'files')
+    """Get the absolute path to the example files directory. They are in the
+    source code of JModelica, and not in the package that pip installs."""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'examples', 'files')

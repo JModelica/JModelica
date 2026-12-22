@@ -2,6 +2,10 @@
 ----------------------------------
 *   [NEW] Self-contained archives for Linux (x86-64, arm64), macOS (Apple silicon, Intel) and Windows (x86-64). They have their own Java runtime, solvers, LAPACK and the Modelica Standard Library; the Windows one also has a C compiler.
 *   [NEW] Python wheels with the same contents. pymodelica.compile_fmu works on Python 3, with the arguments of 2.14. It no longer needs numpy, JPype or environment variables.
+*   [NEW] The wheels contain pyjmi.log, which reads the logs of the solvers in an FMU, pyjmi.optimization.dfo, and, for use with PyFMI, pyjmi.ukf. pyjmi.common and pymodelica.common are the modules of the installed PyFMI instead of copies of them.
+*   [CHANGE] Importing pyjmi no longer runs startup.py, needs JMODELICA_HOME, or changes numpy.int. pyjmi.environ is gone.
+*   [CHANGE] The methods 3 and 4 of dfo.fmin are gone. They needed OpenOpt, which no longer exists, and did not work in 2.14.
+*   [FIXED] pyjmi.log reads the names of array elements, such as x[1,2], in the log.
 *   [NEW] Every archive is checked by compiling models to FMUs with it and comparing the simulation results with known solutions.
 *   [CHANGE] The C runtime is built from the libraries in ThirdParty (SUNDIALS 2.7, CMinpack, LAPACK) again, as static libraries. FMUs no longer need SUNDIALS or LAPACK on the machine where they run. A system SUNDIALS 6 can be used with -DJMODELICA_SYSTEM_SUNDIALS=ON; CI does not test that.
 *   [CHANGE] Windows builds use MinGW-w64 from MSYS2. Visual C++ and vcpkg are no longer supported.

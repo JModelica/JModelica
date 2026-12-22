@@ -48,5 +48,36 @@ To use another JModelica installation than the one in the package, set
 `JMODELICA_HOME` to its directory.
 
 `compile_fmu` takes the same arguments as in JModelica.org 2.14, except that
-`separate_process=False` is not supported at the moment. `pyjmi` and Optimica are
-not included yet.
+`separate_process=False` is not supported at the moment.
+
+## pyjmi
+
+These parts of `pyjmi` are included:
+
+| Module | What it does | Needs |
+|---|---|---|
+| `pyjmi.log` | Reads what the solvers in an FMU log | numpy |
+| `pyjmi.optimization.dfo` | Minimizes any Python function without derivatives, such as the difference between a simulation and measurements | scipy |
+| `pyjmi.ukf` | State estimation with an unscented Kalman filter | PyFMI |
+| `pyjmi.common`, `pymodelica.common` | Other names for the modules `io`, `core` and `algorithm_drivers` of `pyfmi.common` | PyFMI |
+
+For example, to see how many iterations each system of nonlinear equations took:
+
+```python
+from pyjmi.log import gather_solves, parse_jmi_log
+
+model = load_fmu(fmu, log_file_name="log.txt", log_level=5)
+model.set("_log_level", 5)
+model.simulate(final_time=10)
+
+for solve in gather_solves(parse_jmi_log("log.txt")):
+    for block in solve.block_solves:
+        print(solve.t, block.block, len(block.iterations))
+```
+
+With an FMU for co-simulation with FMI 1.0, it is `parse_jmi_log("log.txt", "Slave")`.
+
+Not included yet are Optimica and everything that is built on it: optimization with
+collocation, model predictive control, moving horizon estimation, grey-box
+identification, and linearization of optimization problems
+([#24](https://github.com/JModelica/JModelica/issues/24)).

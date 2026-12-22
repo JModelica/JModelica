@@ -40,6 +40,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
+      released: ${{ steps.released.outputs.released }}
     steps:
       - id: version
         env:
@@ -55,9 +56,23 @@ jobs:
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "tag=${REQUESTED}" >> "$GITHUB_OUTPUT"
 
+      # Publishing the draft creates its tag, and the tag starts this workflow. Do not
+      # build everything again then, and above all do not replace the published files.
+      - id: released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --silent; then
+            echo "::notice::${TAG} has been released already"
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          fi
+
   bundles:
     name: Bundle
     needs: version
+    if: needs.version.outputs.released != 'true'
     uses: ./.github/workflows/bundle.yml
     with:
       version: ${{ needs.version.outputs.version }}
@@ -141,10 +156,11 @@ jobs:
 
             ## Python
 
-            The wheels have all of the above in them. Python 3.10 or later:
+            The wheels have all of the above in them. With Python 3.10 or later, on any
+            of these platforms:
 
             ```
-            pip install jmodelica-<version>-<platform>.whl
+            pip install --no-index --find-links https://github.com/${{ github.repository }}/releases/expanded_assets/${{ needs.version.outputs.tag }} jmodelica
             ```
             ```python
             from pymodelica import compile_fmu

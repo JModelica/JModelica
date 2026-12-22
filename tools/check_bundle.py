@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Check that a JModelica installation can do its job.
+
+Compiles Modelica models to FMUs with the installation's own launcher, then
+simulates them with FMPy and compares the results with known solutions. FMPy is
+an independent FMI implementation, so nothing in JModelica can hide a broken FMU
+from this check.
+
+That a bundle unpacks and that its Java starts says nothing about whether the
+C runtime links, which is the part that differs between platforms.
+
+Usage
+-----
+    pip install -r tools/bundle_tests/requirements.txt
+    python tools/check_bundle.py path/to/jmodelica-2.15-linux-x86_64
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+MODELS = Path(__file__).resolve().parent / "bundle_tests" / "BundleTests.mo"
+
+
+@dataclass
+class Case:
+    model: str
+    target: str
+    fmi: str
+    stop_time: float
+    # Variable name -> (expected final value, absolute tolerance).
+    expected: dict[str, tuple[float, float]]
+    files: list[Path] = field(default_factory=lambda: [MODELS])
+
+    @property
+    def label(self) -> str:
+        return f"{self.model} (FMI {self.fmi} {self.target})"
+
+
+CASES = [
+    Case("BundleTests.Decay", "me", "2.0", 1.0, {"x": (math.exp(-1), 1e-4)}),
+    Case("BundleTests.Decay", "cs", "2.0", 1.0, {"x": (math.exp(-1), 1e-4)}),
+    Case("BundleTests.Decay", "me", "1.0", 1.0, {"x": (math.exp(-1), 1e-4)}),
+    Case("BundleTests.Decay", "cs", "1.0", 1.0, {"x": (math.exp(-1), 1e-4)}),
+    Case("BundleTests.NonlinearLoop", "cs", "2.0", 1.0, {"residual": (0.0, 1e-5)}),
+    Case("BundleTests.LinearSystem", "me", "2.0", 1.0, {"error": (0.0, 1e-9)}),
+    Case("BundleTests.Bounce", "cs", "2.0", 1.0,
+         {"firstImpact": (math.sqrt(2 / 9.81), 1e-4)}),
+    Case("BundleTests.Table", "me", "2.0", 1.5, {"y": (2.5, 1e-6)}),
+    # The filter's DC gain is one half. By 60 s the step response has settled.
+    Case("Modelica.Electrical.Analog.Examples.CauerLowPassAnalog", "cs", "2.0", 60.0,
+         {"C5.v": (0.5, 0.02)}, files=[]),
+]
+
+
+def compile_fmu(home: Path, case: Case, out: Path) -> Path:
+    launcher = home / "bin" / ("jmodelica.bat" if os.name == "nt" else "jmodelica")
+    # The launcher has to find everything itself.
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("JMODELICA_HOME", "MODELICAPATH", "SUNDIALS_HOME", "JAVA_HOME")}
+    command = [
+        str(launcher),
+        "-log=w",
+        f"-target={case.target}",
+        f"-version={case.fmi}",
+        f"-out={out}",
+        ",".join(str(f) for f in case.files),
+        case.model,
+    ]
+    result = subprocess.run(
+        command, env=env, capture_output=True, text=True, check=False
+    )
+    fmus = list(out.glob("*.fmu"))
+    if result.returncode != 0 or len(fmus) != 1:
+        raise RuntimeError(
+            f"compilation failed with exit code {result.returncode}\n"
+            f"{result.stdout}\n{result.stderr}"
+        )
+    return fmus[0]
+
+
+def simulate(fmu: Path, case: Case) -> dict[str, float]:
+    from fmpy import simulate_fmu
+
+    # FMPy's integrator calls the FMU from a C callback, where Python can only
+    # print an exception and carry on with whatever was in the output buffer.
+    swallowed: list[str] = []
+    previous_hook = sys.unraisablehook
+    sys.unraisablehook = lambda u: swallowed.append(str(u.exc_value))
+    try:
+        result = run_simulation(simulate_fmu, fmu, case)
+    finally:
+        sys.unraisablehook = previous_hook
+    if swallowed:
+        raise RuntimeError(
+            f"{len(swallowed)} FMI calls failed during integration, "
+            f"the first with: {swallowed[0]}"
+        )
+    if abs(result["time"][-1] - case.stop_time) > 1e-6:
+        raise RuntimeError(f"simulation stopped early, at t={result['time'][-1]}")
+    return {name: float(result[name][-1]) for name in case.expected}
+
+
+def run_simulation(simulate_fmu, fmu: Path, case: Case):
+    options = {"output_interval": case.stop_time / 100}
+    if case.target == "me" and (platform.system(), platform.machine()) in (
+            ("Linux", "aarch64"), ("Darwin", "x86_64")):
+        # FMPy has no CVode for these platforms. Its own Euler method takes a step per
+        # output, and needs small ones to stay within the same tolerances.
+        # Co-Simulation FMUs have their own solver.
+        options = {"solver": "Euler", "step_size": 1e-4, "output_interval": 1e-4}
+    return simulate_fmu(
+        str(fmu),
+        **options,
+        stop_time=case.stop_time,
+        relative_tolerance=1e-6,
+        fmi_type="ModelExchange" if case.target == "me" else "CoSimulation",
+        output=list(case.expected),
+        # FMPy's integrator steps past the end and interpolates back. Told of a
+        # stop time, the FMU rejects that, as the FMI standard says it should.
+        set_stop_time=case.target == "cs",
+    )
+
+
+def check(home: Path, case: Case) -> list[str]:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        fmu = compile_fmu(home, case, Path(tmp))
+        values = simulate(fmu, case)
+    problems = []
+    for name, (expected, tolerance) in case.expected.items():
+        # Written so that a NaN counts as a problem.
+        if not abs(values[name] - expected) <= tolerance:
+            problems.append(
+                f"{name} = {values[name]!r}, expected {expected!r} within {tolerance}"
+            )
+    return problems
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
+    parser.add_argument("home", type=Path, help="the unpacked bundle")
+    parser.add_argument("-k", metavar="TEXT", default="",
+                        help="only run the cases whose label contains TEXT")
+    args = parser.parse_args()
+    home = args.home.resolve()
+
+    cases = [case for case in CASES if args.k in case.label]
+    if not cases:
+        parser.error(f"no case matches {args.k!r}")
+
+    failed = 0
+    for case in cases:
+        try:
+            problems = check(home, case)
+        except Exception as error:  # noqa: BLE001 - report it and go on
+            problems = [f"{type(error).__name__}: {error}"]
+        print(f"{'FAIL' if problems else 'ok  '} {case.label}", flush=True)
+        for problem in problems:
+            print(f"     {problem}", flush=True)
+        failed += bool(problems)
+
+    print(f"\n{len(cases) - failed} of {len(cases)} passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

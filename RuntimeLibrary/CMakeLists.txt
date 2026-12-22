@@ -37,33 +37,38 @@ if(NOT MINPACK_HOME)
 endif()
 include_directories(${MINPACK_HOME})
 
-# Get the JModelica install directory
-if(CMAKE_INSTALL_DIR)
-    set(JMODELICA_INSTALL_DIR ${CMAKE_INSTALL_DIR})
-else()
-    set(JMODELICA_INSTALL_DIR ${TOP_SRC}/../install)
-    message(STATUS "Install dir not defined, using ${JMODELICA_INSTALL_DIR}")
-endif()    
-message(STATUS JMODELICA_INSTALL_DIR=${JMODELICA_INSTALL_DIR})
-
-#Make the directory for header files to be installed in.
-set(RTLIB_INCLUDE_DIR ${JMODELICA_INSTALL_DIR}/include/RuntimeLibrary)
-install(CODE "file(MAKE_DIRECTORY $ENV{DESTDIR}${RTLIB_INCLUDE_DIR})")
-                
-#Make the directory for lib files to be installed in.
-# Add spaces around CMAKE_C_FLAGS so that we can check for " -m64 " with spaces around it
-if(" ${CMAKE_C_FLAGS} " MATCHES " -m64 ")
-    set(RTLIB_LIB_DIR ${JMODELICA_INSTALL_DIR}/lib/RuntimeLibrary64)
-else()
-    set(RTLIB_LIB_DIR ${JMODELICA_INSTALL_DIR}/lib/RuntimeLibrary)
+# Install locations, relative to CMAKE_INSTALL_PREFIX. The prefix is what
+# JMODELICA_HOME points at; the FMU makefiles look for exactly these paths.
+set(RTLIB_INCLUDE_DIR include/RuntimeLibrary)
+if(NOT RTLIB_LIB_DIR)
+    set(RTLIB_LIB_DIR lib/RuntimeLibrary)
 endif()
-install(CODE "file(MAKE_DIRECTORY $ENV{DESTDIR}${RTLIB_LIB_DIR})")
 
-if(NOT(WIN32 OR CYGWIN OR APPLE))
-    SET(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${CMAKE_SHARED_LIBRARY_C_FLAGS}")
-    SET(WITH_PIC ON)
-elseif(MSVC)
+# These libraries are linked into an FMU, which is a shared library.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+if(MSVC)
     add_definitions(/D _CRT_SECURE_NO_WARNINGS)
+endif()
+
+# Flags shared by every runtime library.
+#
+# -msse2 -mfpmath=sse is not an optimisation request. It stops 32-bit x86
+# evaluating doubles in the x87 unit's 80-bit registers, which makes the
+# solvers' results depend on when the compiler happens to spill a register.
+# x86-64 already works that way, and no other architecture has the flags.
+#
+# -ffp-contract=off is the same concern for the other direction: on arm64, GCC
+# and Clang fuse a*b+c into one instruction by default, and x86-64 baseline
+# cannot, so the same model would take different solver steps on each.
+option(JMODELICA_WERROR "Treat compiler warnings in the runtime as errors" OFF)
+if(NOT MSVC)
+    set(JMI_C_FLAGS "-Wall -g -std=gnu11 -O2 -ffp-contract=off")
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(i.86|x86|x86_64|amd64|AMD64)$")
+        set(JMI_C_FLAGS "${JMI_C_FLAGS} -msse2 -mfpmath=sse")
+    endif()
+    if(JMODELICA_WERROR)
+        set(JMI_C_FLAGS "${JMI_C_FLAGS} -Werror")
+    endif()
 endif()
 
 #Including Sundials.

@@ -455,8 +455,10 @@ void jmi_copy_to_arr(jmi_array_t* dest, jmi_real_t* src, size_t offset);
 void jmi_copy_to_ptr(jmi_real_t* dest, jmi_array_t* src, size_t offset);
 
 void jmi_transpose_matrix(jmi_array_t* arr, jmi_real_t* src, jmi_real_t* dest);
-void jmi_transpose_matrix_to_int(jmi_array_t* arr, jmi_real_t* src, jmi_int_t* dest);
-void jmi_transpose_matrix_from_int(jmi_array_t* arr, jmi_int_t* src, jmi_real_t* dest);
+void jmi_matrix_to_fortran_real(jmi_array_t* arr, jmi_real_t* src, jmi_real_t* dest);
+void jmi_matrix_from_fortran_real(jmi_array_t* arr, jmi_real_t* src, jmi_real_t* dest);
+void jmi_matrix_to_fortran_int(jmi_array_t* arr, jmi_real_t* src, jmi_int_t* dest);
+void jmi_matrix_from_fortran_int(jmi_array_t* arr, jmi_int_t* src, jmi_real_t* dest);
 void jmi_copy_matrix_to_int(jmi_array_t* arr, jmi_real_t* src, jmi_int_t* dest);
 void jmi_copy_matrix_from_int(jmi_array_t* arr, jmi_int_t* src, jmi_real_t* dest);
 

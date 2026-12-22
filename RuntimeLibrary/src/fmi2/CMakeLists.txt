@@ -44,7 +44,7 @@ set(FMISources
 include_directories(${STANDARD_HEADER_SRC})
 add_library(fmi2 STATIC ${FMISources})
 if(NOT MSVC)
-    set_target_properties(fmi2 PROPERTIES COMPILE_FLAGS "-Wall -g -std=c89 -pedantic -Werror -O2")
+    set_target_properties(fmi2 PROPERTIES COMPILE_FLAGS "${JMI_C_FLAGS}")
 endif()
 
 #Install the libraries
@@ -56,5 +56,5 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/"
     FILES_MATCHING PATTERN "*.h")
     
 install(DIRECTORY "${STANDARD_HEADER_SRC}"
-    DESTINATION "${JMODELICA_INSTALL_DIR}/ThirdParty/FMI"
+    DESTINATION "ThirdParty/FMI"
     FILES_MATCHING PATTERN "*.h")

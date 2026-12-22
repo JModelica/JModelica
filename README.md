@@ -1,36 +1,85 @@
-# JModelica.org - Modernized
+# JModelica
 
-This is a modernized fork of the JModelica.org platform.
+JModelica compiles [Modelica](https://modelica.org) models to C and packages
+them as [FMUs](https://fmi-standard.org), which run in any simulation tool that
+supports FMI. Modelon AB developed it as JModelica.org and stopped in 2019 at
+version 2.14. This repository continues it.
 
-## Key Changes
-*   **Python 3**: The codebase has been migrated from Python 2.7 to Python 3.
-*   **Java 17**: The compiler now requires Java 17 (LTS).
-*   **Build System**: The legacy Autotools/Ant system has been replaced with **CMake** (C++ runtime) and **Gradle** (Java compiler).
+## Using it
 
-## Prerequisites
-*   **Python 3.8+** (via Conda recommended)
-*   **Java JDK 17+**
-*   **CMake 3.15+**
-*   **Ninja Build System**
-*   **C++ Compiler** (MSVC on Windows, GCC/Clang on Linux)
-*   **Sundials 7.x** & **Ipopt 3.14+** (install via Conda: `conda install sundials ipopt`)
+Download the archive for your platform from the
+[releases](https://github.com/JModelica/JModelica/releases), unpack it anywhere
+and run it:
 
-## Build Instructions
-
-### 1. Java Compiler
-```bash
-cd Compiler
-./gradlew build
-```
-This will generate the `Compiler.jar` in `Compiler/bin`.
-
-### 2. C++ Runtime (JMI)
-```bash
-mkdir build
-cd build
-cmake .. -G "Ninja" -DCMAKE_PREFIX_PATH=$CONDA_PREFIX
-cmake --build . --target jmi
+```sh
+bin/jmodelica -target=cs -version=2.0 -out=. MyModel.mo MyModel
 ```
 
-### 3. Python Packages
-(Instructions pending completion of Python bindings)
+This writes `MyModel.fmu`. Use `-target=me` for Model Exchange instead of
+Co-Simulation. To simulate the result, for example with
+[FMPy](https://github.com/CATIA-Systems/FMPy):
+
+```sh
+pip install fmpy
+fmpy simulate MyModel.fmu --show-plot
+```
+
+The archive has its own Java runtime, solvers, LAPACK and the Modelica Standard
+Library. Compiling a model also needs a C compiler:
+
+| Platform | C compiler |
+|---|---|
+| Linux, x86-64 and arm64 | GCC (`gcc` and `g++`) and `make`, from your distribution |
+| macOS, Apple silicon and Intel | Xcode command line tools: `xcode-select --install` |
+| Windows, x86-64 | included |
+
+There is also a container image for x86-64 and arm64, with everything in it:
+
+```sh
+docker run --rm -v "$PWD:/work" ghcr.io/jmodelica/jmodelica \
+    -target=cs -version=2.0 -out=. MyModel.mo MyModel
+```
+
+## What works
+
+| Part | State |
+|---|---|
+| Compiler, C runtime, FMI 1.0 and 2.0 export | Works; built and tested on every platform above |
+| Python packages (`pymodelica`, `pyjmi`) | Being ported to Python 3, [#24](https://github.com/JModelica/JModelica/issues/24); not in the archives yet |
+| Optimica (dynamic optimization) | Needs the Python packages, CasADi and Ipopt; not in the archives yet |
+
+## Building it
+
+You need JDK 17 or later, CMake 3.15 or later, Python 3, and a C and a Fortran
+compiler. On Windows these are the MinGW-w64 compilers of
+[MSYS2](https://www.msys2.org) (UCRT64); Visual C++ is not supported. Everything
+else, such as SUNDIALS and LAPACK, is in this repository.
+
+```sh
+# The C runtime, installed to build/install
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+cmake --install build
+
+# The compiler
+(cd Compiler && ./gradlew assemble)
+
+# The archive, in dist/
+python3 tools/package_portable.py --version 0-dev
+
+# Compile and simulate a set of models with it
+pip install -r tools/bundle_tests/requirements.txt
+python3 tools/check_bundle.py dist/staging/jmodelica-0-dev-*
+```
+
+On Windows, also give `package_portable.py` a MinGW-w64 to include, with
+`--mingw-dir`; see `.github/workflows/bundle.yml`.
+
+`./gradlew test` in `Compiler` runs the compiler's own tests, more than 4000.
+Contributors should read [AGENTS.md](AGENTS.md).
+
+## License
+
+CPL 1.0 or GPL 3.0; see [LICENSE](LICENSE). Components under `ThirdParty/` have
+their own licenses.

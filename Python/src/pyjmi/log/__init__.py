@@ -17,10 +17,27 @@
 
 """ 
 The JModelica Python log analysis toolkit. 
+
+An FMU from JModelica logs what its solvers do as XML, one piece per log
+message. How much depends on its parameter _log_level: 4 is information, 5 adds
+the iterations of the nonlinear solvers, and 6 is everything. To get a log with
+PyFMI and find the equation solves in it::
+
+    model = load_fmu(fmu, log_file_name='log.txt', log_level=5)
+    model.set('_log_level', 5)
+    model.simulate()
+
+    for solve in gather_solves(parse_jmi_log('log.txt')):
+        for block_solve in solve.block_solves:
+            print(solve.t, block_solve.block, len(block_solve.iterations))
+
+With FMI 2.0, do not call model.set_debug_logging(True): PyFMI then lowers its
+own log level to warnings, and the solver messages are not among those.
 """
 
-from parser import parse_xml_log, parse_jmi_log, extract_jmi_log
-from jmi_log import gather_solves
-from prettyprinter import prettyprint_to_file
+from .parser import parse_xml_log, parse_jmi_log, extract_jmi_log
+from .jmi_log import gather_solves
+from .prettyprinter import prettyprint, prettyprint_to_file
 
-__all__=['parser','tree','jmi_log','prettyprinter']
+__all__ = ['parse_xml_log', 'parse_jmi_log', 'extract_jmi_log', 'gather_solves',
+           'prettyprint', 'prettyprint_to_file']

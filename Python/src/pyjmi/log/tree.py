@@ -61,7 +61,7 @@ class Node(object):
 
     def __repr__(self):
         return ('<' + self.type + ' node with ' + repr(len(self.nodes))
-                + ' subnodes, and named subnodes ' + repr(self.dict.keys()) + '>')
+                + ' subnodes, and named subnodes ' + repr(list(self.dict)) + '>')
 
 
     def __iter__(self):
@@ -74,7 +74,12 @@ class Node(object):
         return self.dict[key]
 
     def __getattr__(self, name):
-        return self[name]
+        # Not a KeyError, which hasattr(), copy and pickle do not expect. The
+        # last two also ask before there is a self.dict.
+        try:
+            return self.__dict__['dict'][name]
+        except KeyError:
+            raise AttributeError("The log node has no %r" % name) from None
 
     def __setitem__(self, key, value):
          self.dict[key] = value

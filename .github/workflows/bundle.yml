@@ -222,6 +222,27 @@ jobs:
           python -m pip install --quiet dist/*.whl pytest pytest-xdist
           python -m pytest -q -n auto Python/tests
 
+      # The tests above skip what needs PyFMI, and show that the rest does not. PyFMI
+      # is only on conda-forge.
+      - uses: prefix-dev/setup-pixi@v0.11.4
+        with:
+          pixi-version: v0.79.0
+          run-install: false
+
+      - name: Check the wheel with PyFMI
+        shell: bash
+        run: |
+          set -euo pipefail
+          project="${RUNNER_TEMP}/pyfmi"
+          pixi init --channel conda-forge "${project}"
+          # Not the newest PyFMI, whichever that is: it would fail unrelated pull requests.
+          pixi add --quiet --manifest-path "${project}" \
+            python=3.12 pyfmi=2.24 pip pytest pytest-xdist
+          python() { pixi run --manifest-path "${project}" python "$@"; }
+          python -m pip install --quiet --no-deps "${PWD}"/dist/*.whl
+          python -c 'import pyfmi; print("PyFMI", pyfmi.__version__)'
+          python -m pytest -q -n auto --show-capture=no "${PWD}"/Python/tests/test_pyjmi_*.py
+
       - uses: actions/upload-artifact@v7
         with:
           name: jmodelica-${{ matrix.label }}

@@ -21,10 +21,10 @@
 <xs:schema xmlns:exp="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" elementFormDefault="qualified" attributeFormDefault="unqualified">
 	<xs:complexType name="Exp">
 		<xs:annotation>
-			<xs:documentation>base expression</xs:documentation>
+			<xs:documentation>base expression. An if expression is written as fun:If, with one expression in each of fun:Condition, fun:Statements and fun:Else</xs:documentation>
 		</xs:annotation>
 		<xs:sequence>
-			<xs:any namespace="##targetNamespace"/>
+			<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd"/>
 		</xs:sequence>
 	</xs:complexType>
 	<xs:complexType name="BinaryOperation">
@@ -32,8 +32,8 @@
 			<xs:documentation>Binary operation complex type</xs:documentation>
 		</xs:annotation>
 		<xs:sequence>
-			<xs:any namespace="##targetNamespace"/>
-			<xs:any namespace="##targetNamespace"/>
+			<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd"/>
+			<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd"/>
 		</xs:sequence>
 	</xs:complexType>
 	<xs:complexType name="UnaryOperation">
@@ -41,7 +41,7 @@
 			<xs:documentation>Unary operation complex type</xs:documentation>
 		</xs:annotation>
 		<xs:sequence>
-			<xs:any namespace="##targetNamespace"/>
+			<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd"/>
 		</xs:sequence>
 	</xs:complexType>
 	<xs:complexType name="BuiltInFunct">
@@ -49,7 +49,7 @@
 			<xs:documentation>Built-in mathematical function type with one argument</xs:documentation>
 		</xs:annotation>
 		<xs:sequence>
-			<xs:any namespace="##targetNamespace"/>
+			<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd"/>
 		</xs:sequence>
 	</xs:complexType>
 	<xs:complexType name="BuiltIn2Funct">
@@ -59,7 +59,7 @@
 		<xs:complexContent>
 			<xs:extension base="exp:BuiltInFunct">
 				<xs:sequence>
-					<xs:any namespace="##targetNamespace"/>
+					<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd"/>
 				</xs:sequence>
 			</xs:extension>
 		</xs:complexContent>
@@ -71,7 +71,7 @@
 		<xs:complexContent>
 			<xs:extension base="exp:BuiltInFunct">
 				<xs:sequence>
-					<xs:any namespace="##targetNamespace" minOccurs="0"/>
+					<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd" minOccurs="0"/>
 				</xs:sequence>
 			</xs:extension>
 		</xs:complexContent>
@@ -88,7 +88,7 @@
 				</xs:annotation>
 				<xs:complexType>
 					<xs:sequence minOccurs="0" maxOccurs="unbounded">
-						<xs:any namespace="##targetNamespace"/>
+						<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd"/>
 					</xs:sequence>
 				</xs:complexType>
 			</xs:element>
@@ -99,7 +99,7 @@
 			<xs:documentation>Array complex type</xs:documentation>
 		</xs:annotation>
 		<xs:sequence>
-			<xs:any namespace="##targetNamespace" minOccurs="0" maxOccurs="unbounded"/>
+			<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd" minOccurs="0" maxOccurs="unbounded"/>
 		</xs:sequence>
 	</xs:complexType>
 	<xs:complexType name="RecordConstructor">
@@ -336,6 +336,11 @@
 			<xs:documentation>Built-in function: noEvent</xs:documentation>
 		</xs:annotation>
 	</xs:element>
+	<xs:element name="Pre" type="exp:BuiltInFunct">
+		<xs:annotation>
+			<xs:documentation>Built-in function: pre</xs:documentation>
+		</xs:annotation>
+	</xs:element>
 	<xs:element name="Identifier" type="exp:QualifiedName">
 		<xs:annotation>
 			<xs:documentation>Identifier</xs:documentation>
@@ -362,7 +367,7 @@
 		</xs:annotation>
 		<xs:complexType>
 			<xs:sequence minOccurs="2" maxOccurs="3">
-				<xs:any namespace="##targetNamespace"/>
+				<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd"/>
 			</xs:sequence>
 		</xs:complexType>
 	</xs:element>

@@ -141,7 +141,7 @@ aspect XMLCodeGen {
 	
 	public void ASTNode.enclose_XML(Printer p, CodeStream str, String indent, String tag, ASTNode node) {
 		open_XML(str, indent, tag);
-		p.print(node, str, indent);
+		p.print(node, str, p.indent(indent));
 		close_XML(str, indent, tag);
 	}
 	
@@ -190,13 +190,38 @@ aspect XMLCodeGen {
 	}
 	
 	
+	// The parts of a name are siblings, so they need an element around them.
+	// Without it, x + r.b has three operands.
+	public void FAccess.prettyPrintIdentifier_XML(Printer p, CodeStream str, String indent) {
+		open_XML(str, indent, "Identifier");
+		p.print(this, str, p.indent(indent));
+		close_XML(str, indent, "Identifier");
+	}
+
 	public void FAccessExp.prettyPrint_XML(Printer p, CodeStream str, String indent) {	
-		p.print(getFAccess(), str, p.indent(indent));
+		getFAccess().prettyPrintIdentifier_XML(p, str, indent);
+	}
+
+	public void FPreExp.prettyPrint_XML(Printer p, CodeStream str, String indent) {	
+		open_XML(str, indent);
+		getFAccess().prettyPrintIdentifier_XML(p, str, p.indent(indent));
+		close_XML(str, indent);
 	}
 	
 	public void FDerExp.prettyPrint_XML(Printer p, CodeStream str, String indent) {	
 		open_XML(str, indent);
-		p.print(getFAccess(), str, p.indent(indent));
+		getFAccess().prettyPrintIdentifier_XML(p, str, p.indent(indent));
+		close_XML(str, indent);
+	}
+
+	// The same elements as for an if statement. OpenModelica writes if expressions
+	// like this, and DaeBuilder in CasADi reads them.
+	public void FIfExp.prettyPrint_XML(Printer p, CodeStream str, String indent) {
+		String indent2 = p.indent(indent);
+		open_XML(str, indent);
+		enclose_XML(p, str, indent2, "Condition", getIfExp());
+		enclose_XML(p, str, indent2, "Statements", getThenExp());
+		enclose_XML(p, str, indent2, "Else", getElseExp());
 		close_XML(str, indent);
 	}
 	
@@ -455,12 +480,12 @@ aspect XMLCodeGen {
 	public void FAccessString.prettyPrint_XML(Printer p, CodeStream str, String indent) {
 		// TODO: Should probably be changed in schema, a simple string should be enough here
 		for (String part : getName().split("\\."))
-			str.println("<exp:QualifiedNamePart name=\"" + part + "\"/>");
+			str.println(indent + "<exp:QualifiedNamePart name=\"" + part + "\"/>");
 	}
 	
 	public void FAccessFull.prettyPrint_XML(Printer p, CodeStream str, String indent) {
 		for (FAccessPart np : getFAccessParts())
-			np.prettyPrint_XML(str,p.indent(indent));
+			np.prettyPrint_XML(str, indent);
 	}
 	
 	public void FAccessPart.prettyPrint_XML(Printer p, CodeStream str, String indent) {
@@ -698,7 +723,9 @@ aspect XMLTagBinding{
         eq FTimeExp.xmlTag() = "Time";
         eq FRangeExp.xmlTag() = "Range";
         eq FNoEventExp.xmlTag() = "NoEvent";
+        eq FPreExp.xmlTag() = "Pre";
         //other expressions
+        eq FIfExp.xmlTag() = "If";
         eq FArray.xmlTag() = "Array";   
         eq FFunctionCall.xmlTag() = "FunctionCall";
         eq FAssert.xmlTag() = "Assert";
@@ -739,6 +766,7 @@ aspect XMLTagBinding{
     	
     	syn String ASTNode.xmlNamespace() = null;
     	eq FExp.xmlNamespace()              = "exp";
+    	eq FIfExp.xmlNamespace()            = "fun";
     	eq CommonAccess.xmlNamespace()            = "exp";
     	eq FAbstractEquation.xmlNamespace() = "equ";
     	eq FFunctionVariable.xmlNamespace() = "fun";

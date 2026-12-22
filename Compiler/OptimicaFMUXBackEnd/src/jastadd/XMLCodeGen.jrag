@@ -23,14 +23,14 @@ aspect XMLCodeGen_Optimica {
 		String tagId = "Identifier";
 		String tagExp = "Instant";
 		
-		CommonAccess iduse = this.getName();
+		FAccess iduse = this.getName();
 		FExp arg = this.getArg();
 		
 		str.print(indent + "<" + namespace + ":" + tag);
 		str.println(" timePointIndex = \"" + myFOptClass().timePointIndex(arg.ceval().realValue()) + "\" >");
 		
 		//Identifier	
-		iduse.prettyPrint_XML(str,p.indent(indent));
+		iduse.prettyPrintIdentifier_XML(p, str, p.indent(indent));
 		
 		str.println(indent + "</"+ namespace + ":" + tag + ">");	
 	}

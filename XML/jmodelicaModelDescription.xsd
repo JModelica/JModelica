@@ -25,7 +25,7 @@
 	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeEquations.xsd" schemaLocation="daeEquations.xsd"/>
 	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd" schemaLocation="daeFunctions.xsd"/>
 	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeOptimization.xsd" schemaLocation="daeOptimization.xsd"/>
-	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" schemaLocation="daeExpressions.xsd"/>
+	<xs:import namespace="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" schemaLocation="optExpressions.xsd"/>
 	<xs:element name="jmodelicaModelDescription">
 		<xs:complexType>
 			<xs:sequence>

@@ -18,7 +18,7 @@
 public class XMLCodeGenTestCase extends CodeGenTestCase {
 
     public AbstractGenerator createGenerator(FClass fc) {
-        return new XMLGenerator(ASTNode.prettyPrinter, '$',fc);
+        return XMLGeneratorHolder.FMIX.getXMLGenerator(fc);
     }
 
     @Override

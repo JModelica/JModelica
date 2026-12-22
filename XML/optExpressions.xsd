@@ -19,7 +19,7 @@
     <http://www.ibm.com/developerworks/library/os-cpl.html/> respectively.
 -->
 <xs:schema xmlns:opt="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" elementFormDefault="qualified" attributeFormDefault="unqualified">
-	<xs:redefine schemaLocation="daeExpressions.xsd"/>
+	<xs:include schemaLocation="daeExpressions.xsd"/>
 	<xs:complexType name="OptExp">
 		<xs:annotation>
 			<xs:documentation>Expression definition extended for optimization purpose</xs:documentation>

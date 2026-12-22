@@ -173,7 +173,7 @@ jobs:
           python - <<'EOF'
           import glob, re, sys
           few = False
-          for suite, least in (("test", 4000), ("optimicaTest", 36)):
+          for suite, least in (("test", 4000), ("optimicaTest", 39)):
               total = 0
               for name in glob.glob(f"Compiler/build/test-results/{suite}/*.xml"):
                   with open(name, encoding="utf-8") as file:

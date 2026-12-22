@@ -1274,4 +1274,149 @@ end XMLCodeGenTests.CommentFlattening2;
 ")})));
 end CommentFlattening2;
 
+model XMLEquation1
+    model A
+        Real x;
+    end A;
+    A a;
+    Real y;
+equation
+    der(a.x) = 1;
+    y = 1 + a.x;
+
+    annotation(__JModelica(UnitTesting(tests={
+        XMLCodeGenTestCase(
+            name="XMLEquation1",
+            description="A name with a dot is one operand",
+            generate_xml_equations=true,
+            template="$XML_Equations$",
+            generatedCode="
+<equ:DynamicEquations>
+		<equ:Equation>
+			<exp:Sub>
+				<exp:Der>
+					<exp:Identifier>
+						<exp:QualifiedNamePart name=\"a\"/>
+						<exp:QualifiedNamePart name=\"x\"/>
+					</exp:Identifier>
+				</exp:Der>
+				<exp:IntegerLiteral>1</exp:IntegerLiteral>
+			</exp:Sub>
+		</equ:Equation>
+		<equ:Equation>
+			<exp:Sub>
+				<exp:Identifier>
+					<exp:QualifiedNamePart name=\"y\"/>
+				</exp:Identifier>
+				<exp:Add>
+					<exp:IntegerLiteral>1</exp:IntegerLiteral>
+					<exp:Identifier>
+						<exp:QualifiedNamePart name=\"a\"/>
+						<exp:QualifiedNamePart name=\"x\"/>
+					</exp:Identifier>
+				</exp:Add>
+			</exp:Sub>
+		</equ:Equation>
+	</equ:DynamicEquations>
+")})));
+end XMLEquation1;
+
+model XMLIfExp1
+    Real x = if time < 1 then 2 elseif time < 2 then 3 else 4;
+
+    annotation(__JModelica(UnitTesting(tests={
+        XMLCodeGenTestCase(
+            name="XMLIfExp1",
+            description="If expressions, nested",
+            generate_xml_equations=true,
+            template="$XML_Equations$",
+            generatedCode="
+<equ:DynamicEquations>
+		<equ:Equation>
+			<exp:Sub>
+				<exp:Identifier>
+					<exp:QualifiedNamePart name=\"x\"/>
+				</exp:Identifier>
+				<fun:If>
+					<fun:Condition>
+						<exp:LogLt>
+							<exp:Time>time</exp:Time>
+							<exp:IntegerLiteral>1</exp:IntegerLiteral>
+						</exp:LogLt>
+					</fun:Condition>
+					<fun:Statements>
+						<exp:IntegerLiteral>2</exp:IntegerLiteral>
+					</fun:Statements>
+					<fun:Else>
+						<fun:If>
+							<fun:Condition>
+								<exp:LogLt>
+									<exp:Time>time</exp:Time>
+									<exp:IntegerLiteral>2</exp:IntegerLiteral>
+								</exp:LogLt>
+							</fun:Condition>
+							<fun:Statements>
+								<exp:IntegerLiteral>3</exp:IntegerLiteral>
+							</fun:Statements>
+							<fun:Else>
+								<exp:IntegerLiteral>4</exp:IntegerLiteral>
+							</fun:Else>
+						</fun:If>
+					</fun:Else>
+				</fun:If>
+			</exp:Sub>
+		</equ:Equation>
+	</equ:DynamicEquations>
+")})));
+end XMLIfExp1;
+
+model XMLPre1
+    Boolean b = time > 1;
+    Real y = if pre(b) then 1 else 2;
+
+    annotation(__JModelica(UnitTesting(tests={
+        XMLCodeGenTestCase(
+            name="XMLPre1",
+            description="pre() is not lost",
+            generate_xml_equations=true,
+            template="$XML_Equations$",
+            generatedCode="
+<equ:DynamicEquations>
+		<equ:Equation>
+			<exp:Sub>
+				<exp:Identifier>
+					<exp:QualifiedNamePart name=\"b\"/>
+				</exp:Identifier>
+				<exp:LogGt>
+					<exp:Time>time</exp:Time>
+					<exp:IntegerLiteral>1</exp:IntegerLiteral>
+				</exp:LogGt>
+			</exp:Sub>
+		</equ:Equation>
+		<equ:Equation>
+			<exp:Sub>
+				<exp:Identifier>
+					<exp:QualifiedNamePart name=\"y\"/>
+				</exp:Identifier>
+				<fun:If>
+					<fun:Condition>
+						<exp:Pre>
+							<exp:Identifier>
+								<exp:QualifiedNamePart name=\"b\"/>
+							</exp:Identifier>
+						</exp:Pre>
+					</fun:Condition>
+					<fun:Statements>
+						<exp:IntegerLiteral>1</exp:IntegerLiteral>
+					</fun:Statements>
+					<fun:Else>
+						<exp:IntegerLiteral>2</exp:IntegerLiteral>
+					</fun:Else>
+				</fun:If>
+			</exp:Sub>
+		</equ:Equation>
+	</equ:DynamicEquations>
+")})));
+end XMLPre1;
+
 end XMLCodeGenTests;

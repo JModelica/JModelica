@@ -18,7 +18,6 @@ $XML_rootAttributes$>
 	$XML_unitDefinitions$
 	$XML_typeDefinitions$
 	$XML_defaultExperiment$
-	$XML_vendorAnnotations$		
 	<ModelVariables>$XML_variables$
 	</ModelVariables>
 	$XML_bindingEquations$

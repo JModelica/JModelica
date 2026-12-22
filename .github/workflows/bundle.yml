@@ -118,7 +118,9 @@ jobs:
         run: |
           set -euo pipefail
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --parallel
+          # Apple's assembler sometimes fails on a file, with an option it knows ("ld:
+          # unknown options: -force_cpusubtype_ALL"). Going on with the build is enough.
+          cmake --build build --parallel || cmake --build build --parallel
           ctest --test-dir build --output-on-failure --no-tests=error
           cmake --install build
 

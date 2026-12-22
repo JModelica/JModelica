@@ -1,5 +1,5 @@
-2026-12: Portable bundles
-----------------------------------
+2.15.0 (December 2026): Portable bundles
+----------------------------------------
 *   [NEW] Self-contained archives for Linux (x86-64, arm64), macOS (Apple silicon, Intel) and Windows (x86-64). They have their own Java runtime, solvers, LAPACK and the Modelica Standard Library; the Windows one also has a C compiler.
 *   [NEW] Python wheels with the same contents. pymodelica.compile_fmu works on Python 3, with the arguments of 2.14. It no longer needs numpy, JPype or environment variables.
 *   [NEW] The wheels contain pyjmi.log, which reads the logs of the solvers in an FMU, pyjmi.optimization.dfo, and, for use with PyFMI, pyjmi.ukf. pyjmi.common and pymodelica.common are the modules of the installed PyFMI instead of copies of them.

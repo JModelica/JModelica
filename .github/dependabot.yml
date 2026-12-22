@@ -24,6 +24,11 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # Stay on long-term support releases of Java. Moving to the next one is a
+      # decision, and Dependabot offers the short-lived ones in between too.
+      - dependency-name: eclipse-temurin
+        update-types: [version-update:semver-major]
     labels:
       - dependencies
       - jules:skip

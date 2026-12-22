@@ -40,7 +40,7 @@ jobs:
       - name: Build
         working-directory: Compiler
         run: ./gradlew --no-daemon assemble
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: compiler-jars
           path: Compiler/build/libs/*.jar
@@ -72,7 +72,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -211,7 +211,7 @@ jobs:
           mv build build.hidden
           python tools/check_bundle.py "${workdir}"/jmodelica-*
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: jmodelica-${{ matrix.label }}
           path: |
@@ -247,7 +247,7 @@ jobs:
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           # The FMU is an x86-64 DLL, so the tool that loads it has to be too.

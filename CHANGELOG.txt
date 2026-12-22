@@ -11,6 +11,8 @@
 *   [CHANGE] Windows builds use MinGW-w64 from MSYS2. Visual C++ and vcpkg are no longer supported.
 *   [FIXED] The compiler options are generated from the options files again.
 *   [FIXED] JModelica can be installed in a directory with spaces in its name.
+*   [FIXED] Models with a linear loop that solves more than 100 variables compile again. Their sparse Jacobian did not, in 2.15.0-rc1.
+*   [FIXED] Models that need dynamic state selection compile with GCC 14 or later. The generated C code did not declare the functions it calls.
 
 2025-11-27: Modernization Checkpoint
 ----------------------------------

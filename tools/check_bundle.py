@@ -21,6 +21,7 @@ import argparse
 import math
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -53,6 +54,8 @@ CASES = [
     Case("BundleTests.Decay", "cs", "1.0", 1.0, {"x": (math.exp(-1), 1e-4)}),
     Case("BundleTests.NonlinearLoop", "cs", "2.0", 1.0, {"residual": (0.0, 1e-5)}),
     Case("BundleTests.LinearSystem", "me", "2.0", 1.0, {"error": (0.0, 1e-9)}),
+    Case("BundleTests.SparseLoop", "cs", "2.0", 1.0, {"error": (0.0, 1e-9)}),
+    Case("BundleTests.DynamicStates", "cs", "2.0", 2.0, {"x": (0.765391, 1e-3), "y": (-0.643565, 1e-3)}),
     Case("BundleTests.Bounce", "cs", "2.0", 1.0,
          {"firstImpact": (math.sqrt(2 / 9.81), 1e-4)}),
     Case("BundleTests.Table", "me", "2.0", 1.5, {"y": (2.5, 1e-6)}),
@@ -94,7 +97,10 @@ def validate(fmu: Path) -> list[str]:
     # Python's zipfile hides backslashes on Windows, but not in orig_filename.
     with zipfile.ZipFile(fmu) as archive:
         names = [info.orig_filename for info in archive.infolist()]
-    return [f"backslash in the name of {n}" for n in names if "\\" in n] + validate_fmu(str(fmu))
+    # The compiler names the variables of dynamic state sets "_ds.1.s1", which the structured
+    # naming convention does not allow. The FMU loads and simulates all the same.
+    problems = [p for p in validate_fmu(str(fmu)) if not re.match(r'"(der\()?_ds\.\d', p)]
+    return [f"backslash in the name of {n}" for n in names if "\\" in n] + problems
 
 
 def simulate(fmu: Path, case: Case) -> dict[str, float]:

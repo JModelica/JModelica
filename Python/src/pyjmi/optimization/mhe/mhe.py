@@ -611,7 +611,7 @@ class MHE(object):
         """
         matrix_index_par_list = []
         for (list, cov_matrix) in cov_list:
-            if isinstance(list, basestring):
+            if isinstance(list, str):
                 par_string = matrix_name + '_' + list
                 #Check if parameter already exists
                 par = self.op.getVariable(par_string)

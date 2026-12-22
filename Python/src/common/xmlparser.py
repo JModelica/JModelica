@@ -5656,7 +5656,7 @@ class XMLFunctionCache:
         else:
             result = f(ignore_cache=True)
         # check if function is already in cache
-        if not self.cache.has_key(function):
+        if function not in self.cache:
             # function is not in cache so add both function 
             # and return result which is either a dict or 
             # "normal" value entry dependent on key

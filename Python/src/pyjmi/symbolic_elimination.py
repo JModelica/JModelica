@@ -26,6 +26,7 @@ from collections import OrderedDict
 from modelicacasadi_wrapper import Model
 from pyjmi.common.core import ModelBase
 from pyjmi.common.algorithm_drivers import OptionBase
+from functools import reduce
 
 class EliminationOptions(OptionBase):
 
@@ -220,7 +221,7 @@ def find_deps(expr, mx_vars, deps=None):
     """
     if deps is None:
         deps = len(mx_vars) * [False]
-    for i in xrange(expr.getNdeps()):
+    for i in range(expr.getNdeps()):
         dep = expr.getDep(i)
         deps = map(any, zip(deps, [casadi.isEqual(dep, var) for var in mx_vars]))
         deps = find_deps(dep, mx_vars, deps)
@@ -321,8 +322,8 @@ class Component(object):
         res_f.setOption("name", "block_residual_for_solvability")
         res_f.init()
         is_linear = True
-        for i in xrange(self.n):
-            for j in xrange(self.n):
+        for i in range(self.n):
+            for j in range(self.n):
                 # Check if jac[i, j] depends on block unknowns
                 if casadi.dependsOn(res_f.jac(i, j), self.mx_vars):
                     is_linear = False
@@ -371,7 +372,7 @@ class Component(object):
 
         # Create coefficient function
         A = []
-        for i in xrange(self.n):
+        for i in range(self.n):
             jac_f = res_f.jacobian(i)
             jac_f.setOption("name", "block_jacobian")
             jac_f.init()
@@ -861,7 +862,7 @@ class BipartiteGraph(object):
             plt.figure(idx)
 
             # Plot vertices
-            for i in xrange(i_star + 1):
+            for i in range(i_star + 1):
                 if i % 2 == 0:
                     for eq in L[i]:
                         plt.plot(i, -eq.local_index, 'go', ms=12)
@@ -880,7 +881,7 @@ class BipartiteGraph(object):
                 plt.plot([i_star + 1, i_star], [-(self.n - 1) / 2., -vari.local_index], 'k', ms=12)
 
             # Plot edges
-            for i in xrange(i_star):
+            for i in range(i_star):
                 for (u, v) in E[i]:
                     if i % 2 == 0:
                         color = 'r'
@@ -892,7 +893,7 @@ class BipartiteGraph(object):
 
         # Compute vertex successors
         successors = {}
-        for i in xrange(i_star):
+        for i in range(i_star):
             for v in L[i+1]:
                 successors[v] = []
             for (u, v) in E[i]:
@@ -918,7 +919,7 @@ class BipartiteGraph(object):
                         path = []
                         del stack[0] # Remove source
                         del stack[-1] # Remove sink
-                        for i in xrange(len(stack)-1):
+                        for i in range(len(stack)-1):
                             if i % 2 == 0:
                                 path.append((stack[i+1], stack[i]))
                             else:
@@ -1501,7 +1502,7 @@ class BLTModel(object):
 
         # Find untorn dependencies, excluding block variable
         deps = []
-        for i in xrange(co.n):
+        for i in range(co.n):
             for vk in ['dx', 'x', 'u', 'w', 'p_opt']:
                 for dae_var in self._mx_var_struct[vk]:
                     if casadi.dependsOn(co.eq_expr[i], [dae_var]) and dae_var.getName() != var.name:
@@ -1839,7 +1840,7 @@ class BLTOptimizationProblem(BLTModel, ModelBase):
                 alg_sol_f.init()
 
             # Compute solved algebraics
-            for k in xrange(len(res['time'])):
+            for k in range(len(res['time'])):
                 for (i, var) in enumerate(self._known_vars + self._explicit_unsolved_vars):
                     alg_sol_f.setInput(res[var.getName()][k], i)
                 alg_sol_f.evaluate()

@@ -21,7 +21,7 @@ pyjmi.jmi.JMUModel.initialize respectively.
 """
 
 #from abc import ABCMeta, abstractmethod
-import collections
+import collections.abc
 import logging
 import time
 import numpy as N
@@ -252,13 +252,13 @@ class LocalDAECollocationAlg(AlgorithmBase):
 
         # Check validity of blocking_factors
         if self.blocking_factors is not None:
-            if isinstance(self.blocking_factors, collections.Iterable):
+            if isinstance(self.blocking_factors, collections.abc.Iterable):
                 if N.sum(self.blocking_factors) != self.n_e:
                     raise ValueError(
                             "The sum of blocking factors does not " +
                             "match the number of collocation elements.")
             elif isinstance(self.blocking_factors, BlockingFactors):
-                for (name, facs) in self.blocking_factors.factors.iteritems():
+                for (name, facs) in self.blocking_factors.factors.items():
                     var = self.op.getVariable(name)
                     if var is None:
                         raise ValueError('Variable %s not found in ' % name +
@@ -343,7 +343,7 @@ class LocalDAECollocationAlg(AlgorithmBase):
         """ 
         Helper function that sets options for the solver.
         """
-        for (k, v) in self.solver_options.iteritems():
+        for (k, v) in self.solver_options.items():
             self.nlp.set_solver_option(k, v)
             
     def solve(self):

@@ -222,17 +222,11 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      - name: Python 3 syntax, against the migration baseline
+      - name: Python 3 syntax
         shell: bash
         run: |
           set -euo pipefail
-          # Much of Python/src is still Python 2, which is documented and
-          # tracked rather than surprising. A plain "does it all compile" check
-          # would be red on every pull request for reasons unrelated to the
-          # change, and a check that is always red is one everybody learns to
-          # ignore. This fails only on a *new* breakage, or on a baseline entry
-          # that has been fixed without being removed — so the list of
-          # remaining Python 2 files can only shrink.
+          # The syntax only. Most of pyjmi has not run on Python 3 yet.
           python tools/check_python3_syntax.py \
             Python/src/pymodelica Python/src/pyjmi
 

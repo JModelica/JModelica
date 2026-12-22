@@ -28,10 +28,11 @@ layer drives compilation and simulation.
 
 ## 2. Branches — read this before starting any task
 
-| Branch | State |
-|---|---|
-| `master` | **Active development.** CMake + Gradle + Python 3 + Java 17/21. `feature/modernization-checkpoint` was merged into it in `e13cd00`, and CI builds it on every push. This is where build work belongs. The legacy autotools/Ant files are still in the tree; do not try to "fix" them unless an issue explicitly asks for it. |
-| `feature/modernization-checkpoint` | **Merged, frozen.** Fully contained in `master`. Do not start new work from it or target pull requests at it. |
+All development happens on `master`: CMake, Gradle, Java 17/21 and Python 3. The
+legacy Autotools and Ant files are still in the tree. Do not try to "fix" them
+unless an issue explicitly asks for it.
+
+Branches with unfinished work from before 2025 are kept as tags, under `archive/`.
 
 **Unless an issue says otherwise, start from `master`.**
 The repository variable `JULES_STARTING_BRANCH` overrides what the automation
@@ -187,18 +188,15 @@ not run at all and the workflow can pass having compiled nothing. Every such
 run carries a warning annotation saying so, and the summary states how much was
 actually built.
 
-Two checks are deliberately tolerant of the existing backlog, and it matters
-that you understand the difference between tolerant and absent:
+Two checks say less than you might think:
 
 - **The Python 3 job** (`tools/check_python3_syntax.py`) compiles all of
-  `Python/src/pymodelica` and `pyjmi` on every run, but excuses the files
-  listed in `tools/python3_baseline.txt`. It fails on a *new* Python 2 file, and
-  it also fails when a listed file starts compiling and its line is not removed
-  — so the list can only shrink, and the debt cannot quietly grow back.
+  `Python/src/pymodelica` and `pyjmi` on every run. All of them do, so there is
+  no list of exceptions (`tools/python3_baseline.txt`) any more. That a file
+  compiles does not mean that it works: most of `pyjmi` has not run on Python 3.
 - **Container images** are not built on a ref with no CMake, because the build
   would fail at `cmake -S .` before compiling anything. That failure carried no
   information; it is not evidence that the image builds.
 
-If you are fixing CI, do not extend either mechanism to cover a *new* failure.
-Adding a file to the Python baseline to make your pull request pass is
-prohibited: the baseline records pre-existing debt, not yours.
+Do not create a Python baseline to make your pull request pass. If a file no
+longer compiles on Python 3, fix the file.

@@ -563,7 +563,7 @@ class ResultWriterDymola(ResultWriter):
         list_of_continuous_states = N.append(list_of_continuous_states, 
             self.model._save_bool_variables_val).tolist()
         list_of_continuous_states = dict(zip(list_of_continuous_states, 
-            range(len(list_of_continuous_states))))
+            list(range(len(list_of_continuous_states)))))
         valueref_of_continuous_states = []
         
         cnt_1 = 1
@@ -1678,7 +1678,7 @@ class ResultHandlerFile(ResultHandler):
                 if python3_flag:
                     state_vars = [v.value_reference for i,v in self.model.get_states_list().items()]
                 else:
-                    state_vars = [v.value_reference for i,v in self.model.get_states_list().iteritems()]
+                    state_vars = [v.value_reference for i,v in self.model.get_states_list().items()]
             else:
                 vars = self.model.get_model_variables(type=fmi.FMI_REAL,include_alias=False,variability=fmi.FMI_CONTINUOUS,filter=self.options["filter"])
                 state_vars = self.model.get_state_value_references()
@@ -1743,7 +1743,7 @@ class ResultHandlerFile(ResultHandler):
         f.write('int dataInfo(%d,%d)\n' % (num_vars+len(names_sens) + 1, 4))
         f.write('0 1 0 -1 # time\n')
 
-        lst_real_cont = dict(zip(self.real_var_ref,range(len(self.real_var_ref))))
+        lst_real_cont = dict(zip(self.real_var_ref,list(range(len(self.real_var_ref)))))
         lst_int_cont  = dict(zip(self.int_var_ref,[len(self.real_var_ref)+x for x in range(len(self.int_var_ref))]))
         lst_bool_cont = dict(zip(self.bool_var_ref,[len(self.real_var_ref)+len(self.int_var_ref)+x for x in range(len(self.bool_var_ref))]))
             

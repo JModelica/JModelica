@@ -21,9 +21,12 @@
 #     http://www.scipy.org/Cookbook/Ctypes 
 
 import numpy as N
-from collections import OrderedDict, Iterable
+import sys
+from collections import OrderedDict
+from collections.abc import Iterable
 import pyjmi.jmi as jmi
 from pyjmi.common.core import TrajectoryLinearInterpolation
+from functools import reduce
 
 int = N.int32
 N.int = N.int32

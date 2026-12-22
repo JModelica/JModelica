@@ -27,7 +27,7 @@ class Comment(object):
     text -- the comment text without enclosing braces {}
     """
     def __init__(self, text):
-        assert isinstance(text, basestring)
+        assert isinstance(text, str)
         self.text = text
 
     def __repr__(self):
@@ -42,7 +42,7 @@ class Node(object):
     """
 
     def __init__(self, type):
-        assert isinstance(type, basestring)
+        assert isinstance(type, str)
         self.type  = type
         self.nodes = []
         self.keys  = []
@@ -85,7 +85,7 @@ class Node(object):
 
         types may be a string or list of strings.
         """
-        if isinstance(types, basestring):
+        if isinstance(types, str):
             types = [types]
 
         nodes = []        

@@ -15,10 +15,12 @@
 #    You should have received a copy of the GNU General Public License
 #    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import numpy as N
-from collections import OrderedDict, Iterable
+from collections import OrderedDict
+from collections.abc import Iterable
 import casadi
 import sys
 import modelicacasadi_wrapper as mc
+from functools import reduce
 
 
 class EKFArrivalCost(object):
@@ -698,7 +700,7 @@ class EKFArrivalCost(object):
         matrix = N.zeros((dim,dim))
         for (list, cov_matrix) in cov_list:
             #Check if the expected iterable object is instead a string
-            if isinstance(list, basestring):
+            if isinstance(list, str):
                 i = name_list.index(list)
                 matrix[i, i] = cov_matrix
             else:

@@ -34,10 +34,10 @@ Library. Compiling a model also needs a C compiler:
 | Windows, x86-64 | included |
 
 For Python 3.10 and later there are wheels on the same page, which contain all of
-this:
+this. pip finds the one for your platform:
 
 ```sh
-pip install jmodelica-<version>-<platform>.whl
+pip install --no-index --find-links https://github.com/JModelica/JModelica/releases/expanded_assets/2.15.0-rc1 jmodelica
 ```
 
 ```python

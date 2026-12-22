@@ -120,10 +120,14 @@ jobs:
 
       - name: Export the digest
         if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/digests
-          touch "/tmp/digests/${{ steps.build.outputs.digest }}#"
+          # Without the prefix: artifacts cannot have a colon in their names, and
+          # the `manifest` job adds it again.
+          touch "/tmp/digests/${DIGEST#sha256:}"
         shell: bash
 
       - name: Upload the digest

@@ -19,9 +19,7 @@ Unscented Kalman Filter module
 """
 
 import numpy as N
-import scipy as S
-import types 
-from scipy.sparse import lil_matrix, linalg
+import scipy.linalg
 from pyfmi.common.algorithm_drivers import OptionBase, InvalidAlgorithmOptionException, UnrecognizedOptionError
 import collections
 from pyfmi.fmi import FMUException
@@ -215,7 +213,7 @@ class UKF:
         P = P * (options['alpha']**2) * (L + options['kappa'])
         
         try:
-            P_sqrt = S.linalg.cholesky(P, lower = True)
+            P_sqrt = scipy.linalg.cholesky(P, lower = True)
         except N.linalg.LinAlgError:
             print('The covariance matrix was not positive definite:')
             print('P = ')
@@ -380,6 +378,8 @@ class UKF:
                         else:
                             self.fails[currTime] = 1
                     if k == 10:
+                        if i == 0:
+                            raise #There is no last sigma point
                         print('Simulation failed 10 times, will use result from last sigma point instead')
                         break
                 k = k + 1

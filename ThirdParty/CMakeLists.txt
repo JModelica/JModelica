@@ -42,6 +42,9 @@ endforeach()
 # Private header, needed by jmi_kinsol_solver.c.
 file(COPY "${SUNDIALS_SRC}/src/kinsol/kinsol_impl.h"
      DESTINATION "${SUNDIALS_STAGE}/include/kinsol")
+# The same for jmi_ode_jacobian.c.
+file(COPY "${SUNDIALS_SRC}/src/cvode/cvode_impl.h"
+     DESTINATION "${SUNDIALS_STAGE}/include/cvode")
 
 set(SUNDIALS_SHARED_SRC
     sundials_band.c sundials_dense.c sundials_direct.c sundials_iterative.c

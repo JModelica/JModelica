@@ -108,12 +108,19 @@ void jmi_setup_experiment(jmi_t* jmi, jmi_boolean tolerance_defined,
 
 int jmi_initialize(jmi_t* jmi) {
     int retval;
+    int log_level;
     jmi_log_node_t top_node={0};
     
     if (jmi->is_initialized == 1) {
         jmi_log_comment(jmi->log, logError, "FMU is already initialized: only one initialization is allowed");
         return -1;
     }
+
+    /* Options may have been set after the experiment was set up. The log level may have been too, but by
+     * a call from the host, which counts more than the option. */
+    log_level = jmi->jmi_callbacks.log_options.log_level;
+    jmi_update_runtime_options(jmi);
+    jmi->jmi_callbacks.log_options.log_level = log_level;
     
     if (jmi->jmi_callbacks.log_options.log_level >= 4){
         top_node =jmi_log_enter_fmt(jmi->log, logInfo, "Initialization", 
@@ -1113,6 +1120,9 @@ void jmi_update_runtime_options(jmi_t* jmi) {
     index = get_option_index("_cs_solver");
     if(index)
         op->cs_solver = (int)z[index];
+    index = get_option_index("_cs_linear_solver");
+    if(index)
+        op->cs_linear_solver = (int)z[index];
     index = get_option_index("_cs_rel_tol");
     if(index)
         op->cs_rel_tol = z[index];

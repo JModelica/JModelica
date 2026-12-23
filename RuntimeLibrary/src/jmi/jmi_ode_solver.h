@@ -41,9 +41,17 @@ typedef enum {
     JMI_ODE_EULER
 } jmi_ode_method_t;
 
+/** \brief Linear solvers for the Newton iterations of the cvode integrator */
+typedef enum {
+    JMI_ODE_LINEAR_SOLVER_AUTO,     /* The one that takes fewer operations. */
+    JMI_ODE_LINEAR_SOLVER_DENSE,    /* Does not use the structure of the Jacobian. */
+    JMI_ODE_LINEAR_SOLVER_SPARSE
+} jmi_ode_linear_solver_t;
+
 /** \brief Solver options specific for the cvode integrator */
 typedef struct {
     jmi_real_t rel_tol;
+    jmi_ode_linear_solver_t linear_solver;
 } jmi_ode_cvode_options_t;
 
 /** \brief Solver options specific for the euler integrator */

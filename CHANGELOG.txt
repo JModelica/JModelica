@@ -1,3 +1,8 @@
+Unreleased
+----------
+*   [NEW] Co-Simulation FMUs use the structure of the model in CVode: the Jacobian takes one evaluation of the model for each group of independent states instead of one for each state, and large sparse systems get a sparse linear solver. The runtime option _cs_linear_solver turns it off.
+*   [FIXED] Runtime options that are set between fmi2SetupExperiment and fmi2EnterInitializationMode are no longer ignored.
+
 2.15.0 (December 2026): Portable bundles
 ----------------------------------------
 *   [NEW] Self-contained archives for Linux (x86-64, arm64), macOS (Apple silicon, Intel) and Windows (x86-64). They have their own Java runtime, solvers, LAPACK and the Modelica Standard Library; the Windows one also has a C compiler.

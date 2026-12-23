@@ -49,6 +49,7 @@ struct jmi_ode_solver_t {
     void *integrator;
     jmi_real_t step_size;
     jmi_real_t rel_tol;
+    jmi_ode_linear_solver_t linear_solver;
     jmi_cs_experimental_mode_t experimental_mode;
     jmi_ode_solve_func_t solve;
     jmi_ode_delete_func_t delete_solver;

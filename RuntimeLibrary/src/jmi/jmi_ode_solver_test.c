@@ -18,14 +18,17 @@
 */
 
 /*
- * jmi_block_solver_test.c a simple test of the block solver.
+ * jmi_ode_solver_test.c tests of the ODE solver and of the sparse LU factorisation it uses.
  */
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
+#include <math.h>
 
 #include "jmi_ode_problem.h"
 #include "jmi_ode_solver.h"
+#include "jmi_sparse_lu.h"
 
 #define ABS_MACRO(X) ((X) > 0 ? (X): -(X))
 
@@ -113,8 +116,272 @@ static void test_ode_solver_basic(void) {
     jmi_free_default_callbacks(cb);
 }
 
+/* ---------------------------------------- The sparse LU factorisation ---------------------------------------- */
+
+#define MAX_N 60
+
+static double random_number(void) {
+    static unsigned int seed = 1;
+    seed = seed * 1103515245u + 12345u;
+    return (double)((seed >> 16) & 0x7fff) / 0x8000;
+}
+
+static void assert_solves(jmi_sparse_lu_t* lu, int n, const int* col_ptr, const int* row_ind, const double* values) {
+    double x[MAX_N], b[MAX_N];
+    int j, p;
+
+    memset(b, 0, sizeof(b));
+    for (j = 0; j < n; j++) {
+        x[j] = 1 + random_number();
+        for (p = col_ptr[j]; p < col_ptr[j + 1]; p++) b[row_ind[p]] += values[p] * x[j];
+    }
+    jmi_sparse_lu_solve(lu, b);
+    for (j = 0; j < n; j++) assert_true(ABS_MACRO(b[j] - x[j]) < 1e-9, "wrong solution of a sparse system");
+}
+
+/* A random matrix that is regular because one element of each row and column is larger than the sum of the
+ * others in its column. If 'shift' is not zero, these are not on the diagonal. */
+static void random_values(int n, int shift, const int* col_ptr, const int* row_ind, double* values) {
+    int j, p;
+    for (j = 0; j < n; j++) {
+        for (p = col_ptr[j]; p < col_ptr[j + 1]; p++) {
+            values[p] = row_ind[p] == (j + shift) % n ? n + random_number() : 2 * random_number() - 1;
+        }
+    }
+}
+
+static void test_sparse_lu(void) {
+    int col_ptr[MAX_N + 1], row_ind[MAX_N * MAX_N];
+    double values[MAX_N * MAX_N];
+    int n, i, j, k, p, shift;
+
+    for (k = 0; k < 400; k++) {
+        double density = random_number() * random_number();
+        jmi_sparse_lu_t* lu;
+
+        n = 1 + (int)(random_number() * MAX_N);
+        shift = k % 3 == 0 ? 0 : (int)(random_number() * n);
+        col_ptr[0] = 0;
+        for (j = 0; j < n; j++) {
+            p = col_ptr[j];
+            for (i = 0; i < n; i++) {
+                if (i == j || i == (j + shift) % n || random_number() < density) row_ind[p++] = i;
+            }
+            col_ptr[j + 1] = p;
+        }
+        lu = jmi_sparse_lu_new(n, col_ptr, row_ind);
+        assert_true(lu != NULL, "failed to create the sparse solver");
+
+        random_values(n, shift, col_ptr, row_ind, values);
+        assert_true(jmi_sparse_lu_factorize(lu, values) == 0, "failed to factorise");
+        assert_solves(lu, n, col_ptr, row_ind, values);
+
+        /* Close to the last one, so with the same pivots. */
+        for (p = 0; p < col_ptr[n]; p++) values[p] *= 1 + 0.01 * random_number();
+        assert_true(jmi_sparse_lu_factorize(lu, values) == 0, "failed to factorise again");
+        assert_solves(lu, n, col_ptr, row_ind, values);
+
+        /* Needs other pivots. */
+        random_values(n, 0, col_ptr, row_ind, values);
+        assert_true(jmi_sparse_lu_factorize(lu, values) == 0, "failed to factorise with new pivots");
+        assert_solves(lu, n, col_ptr, row_ind, values);
+
+        /* Fails, and works again after that. */
+        values[col_ptr[n / 2]] = sqrt(-1.0);
+        assert_true(jmi_sparse_lu_factorize(lu, values) > 0, "factorised a matrix with a NaN");
+        for (p = col_ptr[n / 2]; p < col_ptr[n / 2 + 1]; p++) values[p] = 0;
+        assert_true(jmi_sparse_lu_factorize(lu, values) > 0, "factorised a singular matrix");
+        random_values(n, shift, col_ptr, row_ind, values);
+        assert_true(jmi_sparse_lu_factorize(lu, values) == 0, "failed to factorise after a failure");
+        assert_solves(lu, n, col_ptr, row_ind, values);
+
+        jmi_sparse_lu_delete(lu);
+    }
+}
+
+/* Two equal rows, which is not visible in the pattern. */
+static void test_sparse_lu_singular(void) {
+    int col_ptr[] = { 0, 2, 4 };
+    int row_ind[] = { 0, 1, 0, 1 };
+    double values[] = { 1, 1, 2, 2 };
+    jmi_sparse_lu_t* lu = jmi_sparse_lu_new(2, col_ptr, row_ind);
+    assert_true(jmi_sparse_lu_factorize(lu, values) > 0, "factorised a singular matrix");
+    jmi_sparse_lu_delete(lu);
+}
+
+/* ------------------------------- The sparse Jacobian of the CVode solver ------------------------------- */
+
+#define N_CELLS 80
+
+static jmi_callbacks_t* get_quiet_callbacks(void) {
+    jmi_callbacks_t* cb = jmi_get_default_callbacks();
+    cb->log_options.log_level = 0;
+    cb->log_options.logging_on_flag = 0;
+    cb->log_options.copy_log_to_file_flag = 0;
+    return cb;
+}
+
+static int n_rhs;
+
+/* Heat conduction with a reaction. Fails for values that the solution does not have. */
+static int chain_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
+    int i;
+    n_rhs++;
+    for (i = 0; i < N_CELLS; i++) {
+        double left = i > 0 ? y[i - 1] : 1 + sin(t);
+        double right = i < N_CELLS - 1 ? y[i + 1] : 0;
+        if (y[i] < -1) return 1;
+        rhs[i] = 2000 * (left - 2 * y[i] + right) - y[i] * y[i] * y[i];
+    }
+    return 0;
+}
+
+/* All states depend on the first one, so that the matrix fills up without a good order. */
+static int arrow_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
+    int i;
+    n_rhs++;
+    rhs[0] = -y[0];
+    for (i = 1; i < N_CELLS; i++) {
+        rhs[0] += (y[i] - y[0]) / N_CELLS;
+        rhs[i] = 100 * i * (y[0] - y[i]);
+    }
+    return 0;
+}
+
+static void add_element(int* n_elements, jmi_int_t* row_ind, int row) {
+    if (row >= 0 && row < N_CELLS) row_ind[(*n_elements)++] = row;
+}
+
+static void solve_sparse_problem(int is_chain, int with_sparsity, jmi_ode_linear_solver_t linear_solver, double* result) {
+    jmi_ode_sizes_t sizes;
+    jmi_ode_callbacks_t ode_callbacks = jmi_ode_problem_default_callbacks();
+    jmi_ode_solver_options_t ode_options = jmi_ode_solver_default_options();
+    jmi_callbacks_t* cb = get_quiet_callbacks();
+    jmi_log_t* log = jmi_log_init(cb);
+    jmi_int_t col_ptr[N_CELLS + 1], row_ind[3 * N_CELLS];
+    jmi_ode_sparsity_t sparsity;
+    jmi_ode_problem_t* ode_problem;
+    jmi_ode_solver_t* ode_solver;
+    int i, step, n_elements = 0;
+
+    col_ptr[0] = 0;
+    for (i = 0; i < N_CELLS; i++) {
+        if (is_chain) {
+            add_element(&n_elements, row_ind, i - 1);
+            add_element(&n_elements, row_ind, i);
+            add_element(&n_elements, row_ind, i + 1);
+        } else if (i == 0) {
+            int row;
+            for (row = 0; row < N_CELLS; row++) add_element(&n_elements, row_ind, row);
+        } else {
+            add_element(&n_elements, row_ind, 0);
+            add_element(&n_elements, row_ind, i);
+        }
+        col_ptr[i + 1] = n_elements;
+    }
+    sparsity.col_ptr = with_sparsity ? col_ptr : NULL;
+    sparsity.row_ind = row_ind;
+
+    ode_callbacks.rhs_func = is_chain ? chain_rhs : arrow_rhs;
+    sizes.states = N_CELLS;
+    sizes.event_indicators = 0;
+    ode_problem = jmi_new_ode_problem(cb, NULL, ode_callbacks, sizes, log);
+    ode_problem->sparsity = &sparsity;
+    ode_problem->time = 0.0;
+    for (i = 0; i < N_CELLS; i++) {
+        ode_problem->states[i] = is_chain ? 0.0 : 1.0 + i;
+        ode_problem->nominals[i] = 1.0;
+    }
+    ode_options.cvode_options.rel_tol = 1e-8;
+    ode_options.cvode_options.linear_solver = linear_solver;
+    ode_solver = jmi_new_ode_solver(ode_problem, ode_options);
+    assert_true(ode_solver != NULL, "failed to create the solver");
+
+    n_rhs = 0;
+    for (step = 1; step <= 5; step++) {
+        assert_true(jmi_ode_solver_solve(ode_solver, 0.2 * step) == JMI_ODE_OK, "solver expected to return ok");
+    }
+    memcpy(result, ode_problem->states, N_CELLS * sizeof(double));
+
+    jmi_free_ode_solver(ode_solver);
+    jmi_free_ode_problem(ode_problem);
+    jmi_log_delete(log);
+    jmi_free_default_callbacks(cb);
+}
+
+static void test_sparse_jacobian(int is_chain) {
+    double dense[N_CELLS], sparse[N_CELLS];
+    int n_rhs_dense, i, k;
+
+    solve_sparse_problem(is_chain, 1, JMI_ODE_LINEAR_SOLVER_DENSE, dense);
+    n_rhs_dense = n_rhs;
+    for (k = 0; k < 3; k++) {
+        /* The last one does not know the structure, and uses the dense solver. */
+        solve_sparse_problem(is_chain, k < 2, k == 0 ? JMI_ODE_LINEAR_SOLVER_AUTO : JMI_ODE_LINEAR_SOLVER_SPARSE, sparse);
+        for (i = 0; i < N_CELLS; i++) {
+            assert_true(ABS_MACRO(sparse[i] - dense[i]) < 1e-6 * (1 + ABS_MACRO(dense[i])),
+                "the solution with a sparse Jacobian is not the same");
+        }
+        printf("\n%d evaluations with a dense Jacobian, %d with option %d\n", n_rhs_dense, n_rhs, k);
+        if (k < 2 && is_chain) {
+            assert_true(4 * n_rhs < 3 * n_rhs_dense, "the sparse Jacobian does not need fewer evaluations");
+        }
+        if (k == 2) assert_true(n_rhs == n_rhs_dense, "expected the dense solver for an unknown structure");
+    }
+}
+
+/* Works at the start only, so that no step is short enough. */
+static int failing_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
+    rhs[0] = -y[0];
+    rhs[1] = -y[1];
+    return t > 0 ? 1 : 0;
+}
+
+static jmi_ode_status_t solve_failing(jmi_ode_linear_solver_t linear_solver) {
+    jmi_int_t col_ptr[] = { 0, 1, 2 }, row_ind[] = { 0, 1 };
+    jmi_ode_sparsity_t sparsity;
+    jmi_ode_sizes_t sizes;
+    jmi_ode_callbacks_t ode_callbacks = jmi_ode_problem_default_callbacks();
+    jmi_ode_solver_options_t ode_options = jmi_ode_solver_default_options();
+    jmi_callbacks_t* cb = get_quiet_callbacks();
+    jmi_log_t* log = jmi_log_init(cb);
+    jmi_ode_problem_t* ode_problem;
+    jmi_ode_solver_t* ode_solver;
+    jmi_ode_status_t ret;
+
+    sparsity.col_ptr = col_ptr;
+    sparsity.row_ind = row_ind;
+    ode_callbacks.rhs_func = failing_rhs;
+    sizes.states = 2;
+    sizes.event_indicators = 0;
+    ode_problem = jmi_new_ode_problem(cb, NULL, ode_callbacks, sizes, log);
+    ode_problem->sparsity = &sparsity;
+    ode_problem->states[0] = ode_problem->states[1] = 1.0;
+    ode_problem->nominals[0] = ode_problem->nominals[1] = 1.0;
+    ode_options.cvode_options.linear_solver = linear_solver;
+    ode_solver = jmi_new_ode_solver(ode_problem, ode_options);
+    ret = jmi_ode_solver_solve(ode_solver, 1.0);
+    jmi_free_ode_solver(ode_solver);
+    jmi_free_ode_problem(ode_problem);
+    jmi_log_delete(log);
+    jmi_free_default_callbacks(cb);
+    return ret;
+}
+
+static void test_failing_rhs(void) {
+    jmi_ode_status_t dense = solve_failing(JMI_ODE_LINEAR_SOLVER_DENSE);
+    assert_true(dense != JMI_ODE_OK, "expected a failure");
+    assert_true(solve_failing(JMI_ODE_LINEAR_SOLVER_SPARSE) == dense, "expected the same failure with the sparse solver");
+    assert_true(solve_failing(JMI_ODE_LINEAR_SOLVER_AUTO) == dense, "expected the same failure with the automatic choice");
+}
+
 int main(void) {
     test_ode_solver_basic();
+    test_sparse_lu();
+    test_sparse_lu_singular();
+    test_sparse_jacobian(1);
+    test_sparse_jacobian(0);
+    test_failing_rhs();
 
     return EXIT_SUCCESS;
 }

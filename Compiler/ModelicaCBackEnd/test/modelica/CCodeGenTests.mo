@@ -13855,6 +13855,7 @@ const char *fmi_runtime_options_map_names[] = {
     \"_block_solver_experimental_mode\",
     \"_block_solver_profiling\",
     \"_cs_experimental_mode\",
+    \"_cs_linear_solver\",
     \"_cs_rel_tol\",
     \"_cs_solver\",
     \"_cs_step_size\",
@@ -13893,53 +13894,55 @@ const char *fmi_runtime_options_map_names[] = {
 };
 
 const int fmi_runtime_options_map_vrefs[] = {
-    536870938, 0, 268435470, 536870939, 268435471, 1, 268435472, 2, 536870940, 3,
-    4, 268435473, 268435474, 268435475, 536870941, 268435476, 5, 268435477, 536870942, 6,
-    268435478, 268435479, 268435480, 7, 8, 9, 10, 11, 12, 536870943,
-    536870944, 536870945, 536870946, 268435481, 536870947, 13, 536870948, 536870949, 536870950, 0
+    536870939, 0, 268435470, 536870940, 268435471, 268435472, 1, 268435473, 2, 536870941,
+    3, 4, 268435474, 268435475, 268435476, 536870942, 268435477, 5, 268435478, 536870943,
+    6, 268435479, 268435480, 268435481, 7, 8, 9, 10, 11, 12,
+    536870944, 536870945, 536870946, 536870947, 268435482, 536870948, 13, 536870949, 536870950, 536870951,
+    0
 };
 
-const int fmi_runtime_options_map_length = 39;
+const int fmi_runtime_options_map_length = 40;
 #define __block_jacobian_check_tol_2 ((*(jmi->z))[0])
-#define __cs_rel_tol_6 ((*(jmi->z))[1])
-#define __cs_step_size_8 ((*(jmi->z))[2])
-#define __events_default_tol_10 ((*(jmi->z))[3])
-#define __events_tol_factor_11 ((*(jmi->z))[4])
-#define __nle_jacobian_finite_difference_delta_17 ((*(jmi->z))[5])
-#define __nle_solver_default_tol_20 ((*(jmi->z))[6])
-#define __nle_solver_max_residual_scaling_factor_24 ((*(jmi->z))[7])
-#define __nle_solver_min_residual_scaling_factor_25 ((*(jmi->z))[8])
-#define __nle_solver_min_tol_26 ((*(jmi->z))[9])
-#define __nle_solver_regularization_tolerance_27 ((*(jmi->z))[10])
-#define __nle_solver_step_limit_factor_28 ((*(jmi->z))[11])
-#define __nle_solver_tol_factor_29 ((*(jmi->z))[12])
-#define __time_events_default_tol_36 ((*(jmi->z))[13])
+#define __cs_rel_tol_7 ((*(jmi->z))[1])
+#define __cs_step_size_9 ((*(jmi->z))[2])
+#define __events_default_tol_11 ((*(jmi->z))[3])
+#define __events_tol_factor_12 ((*(jmi->z))[4])
+#define __nle_jacobian_finite_difference_delta_18 ((*(jmi->z))[5])
+#define __nle_solver_default_tol_21 ((*(jmi->z))[6])
+#define __nle_solver_max_residual_scaling_factor_25 ((*(jmi->z))[7])
+#define __nle_solver_min_residual_scaling_factor_26 ((*(jmi->z))[8])
+#define __nle_solver_min_tol_27 ((*(jmi->z))[9])
+#define __nle_solver_regularization_tolerance_28 ((*(jmi->z))[10])
+#define __nle_solver_step_limit_factor_29 ((*(jmi->z))[11])
+#define __nle_solver_tol_factor_30 ((*(jmi->z))[12])
+#define __time_events_default_tol_37 ((*(jmi->z))[13])
 #define __block_solver_experimental_mode_3 ((*(jmi->z))[14])
 #define __cs_experimental_mode_5 ((*(jmi->z))[15])
-#define __cs_solver_7 ((*(jmi->z))[16])
-#define __iteration_variable_scaling_12 ((*(jmi->z))[17])
-#define __log_level_13 ((*(jmi->z))[18])
-#define __nle_active_bounds_mode_14 ((*(jmi->z))[19])
-#define __nle_jacobian_calculation_mode_16 ((*(jmi->z))[20])
-#define __nle_jacobian_update_mode_18 ((*(jmi->z))[21])
-#define __nle_solver_exit_criterion_21 ((*(jmi->z))[22])
-#define __nle_solver_max_iter_22 ((*(jmi->z))[23])
-#define __nle_solver_max_iter_no_jacobian_23 ((*(jmi->z))[24])
-#define __residual_equation_scaling_34 ((*(jmi->z))[25])
-#define __block_jacobian_check_1 ((*(jmi->z))[26])
-#define __block_solver_profiling_4 ((*(jmi->z))[27])
-#define __enforce_bounds_9 ((*(jmi->z))[28])
-#define __nle_brent_ignore_error_15 ((*(jmi->z))[29])
-#define __nle_solver_check_jac_cond_19 ((*(jmi->z))[30])
-#define __nle_solver_use_last_integrator_step_30 ((*(jmi->z))[31])
-#define __nle_solver_use_nominals_as_fallback_31 ((*(jmi->z))[32])
-#define __rescale_after_singular_jac_32 ((*(jmi->z))[33])
-#define __rescale_each_step_33 ((*(jmi->z))[34])
-#define __runtime_log_to_file_35 ((*(jmi->z))[35])
-#define __use_Brent_in_1d_37 ((*(jmi->z))[36])
-#define __use_jacobian_equilibration_38 ((*(jmi->z))[37])
-#define __use_newton_for_brent_39 ((*(jmi->z))[38])
-#define _x_0 ((*(jmi->z))[39])
+#define __cs_linear_solver_6 ((*(jmi->z))[16])
+#define __cs_solver_8 ((*(jmi->z))[17])
+#define __iteration_variable_scaling_13 ((*(jmi->z))[18])
+#define __log_level_14 ((*(jmi->z))[19])
+#define __nle_active_bounds_mode_15 ((*(jmi->z))[20])
+#define __nle_jacobian_calculation_mode_17 ((*(jmi->z))[21])
+#define __nle_jacobian_update_mode_19 ((*(jmi->z))[22])
+#define __nle_solver_exit_criterion_22 ((*(jmi->z))[23])
+#define __nle_solver_max_iter_23 ((*(jmi->z))[24])
+#define __nle_solver_max_iter_no_jacobian_24 ((*(jmi->z))[25])
+#define __residual_equation_scaling_35 ((*(jmi->z))[26])
+#define __block_jacobian_check_1 ((*(jmi->z))[27])
+#define __block_solver_profiling_4 ((*(jmi->z))[28])
+#define __enforce_bounds_10 ((*(jmi->z))[29])
+#define __nle_brent_ignore_error_16 ((*(jmi->z))[30])
+#define __nle_solver_check_jac_cond_20 ((*(jmi->z))[31])
+#define __nle_solver_use_last_integrator_step_31 ((*(jmi->z))[32])
+#define __nle_solver_use_nominals_as_fallback_32 ((*(jmi->z))[33])
+#define __rescale_after_singular_jac_33 ((*(jmi->z))[34])
+#define __rescale_each_step_34 ((*(jmi->z))[35])
+#define __runtime_log_to_file_36 ((*(jmi->z))[36])
+#define __use_Brent_in_1d_38 ((*(jmi->z))[37])
+#define __use_jacobian_equilibration_39 ((*(jmi->z))[38])
+#define __use_newton_for_brent_40 ((*(jmi->z))[39])
+#define _x_0 ((*(jmi->z))[40])
 #define _time ((*(jmi->z))[jmi->offs_t])
 #define __homotopy_lambda ((*(jmi->z))[jmi->offs_homotopy_lambda])
 #define pre_x_0 ((*(jmi->z))[jmi->offs_pre_real_w+0])
@@ -13948,44 +13951,113 @@ int model_init_eval_independent_start(jmi_t* jmi) {
     int ef = 0;
     JMI_DYNAMIC_INIT()
     __block_jacobian_check_tol_2 = (1.0E-6);
-    __cs_rel_tol_6 = (1.0E-6);
-    __cs_step_size_8 = (0.0011);
-    __events_default_tol_10 = (1.0E-10);
-    __events_tol_factor_11 = (1.0E-4);
-    __nle_jacobian_finite_difference_delta_17 = (1.490116119384766E-8);
-    __nle_solver_default_tol_20 = (1.0E-10);
-    __nle_solver_max_residual_scaling_factor_24 = (1.0E10);
-    __nle_solver_min_residual_scaling_factor_25 = (1.0E-10);
-    __nle_solver_min_tol_26 = (1.0E-12);
-    __nle_solver_regularization_tolerance_27 = (-1.0);
-    __nle_solver_step_limit_factor_28 = (10.0);
-    __nle_solver_tol_factor_29 = (1.0E-4);
-    __time_events_default_tol_36 = (2.220446049250313E-14);
-    __iteration_variable_scaling_12 = (1);
-    __log_level_13 = (3);
-    __nle_jacobian_update_mode_18 = (2);
-    __nle_solver_exit_criterion_21 = (3);
-    __nle_solver_max_iter_22 = (100);
-    __nle_solver_max_iter_no_jacobian_23 = (10);
-    __residual_equation_scaling_34 = (1);
+    __cs_rel_tol_7 = (1.0E-6);
+    __cs_step_size_9 = (0.0011);
+    __events_default_tol_11 = (1.0E-10);
+    __events_tol_factor_12 = (1.0E-4);
+    __nle_jacobian_finite_difference_delta_18 = (1.490116119384766E-8);
+    __nle_solver_default_tol_21 = (1.0E-10);
+    __nle_solver_max_residual_scaling_factor_25 = (1.0E10);
+    __nle_solver_min_residual_scaling_factor_26 = (1.0E-10);
+    __nle_solver_min_tol_27 = (1.0E-12);
+    __nle_solver_regularization_tolerance_28 = (-1.0);
+    __nle_solver_step_limit_factor_29 = (10.0);
+    __nle_solver_tol_factor_30 = (1.0E-4);
+    __time_events_default_tol_37 = (2.220446049250313E-14);
+    __iteration_variable_scaling_13 = (1);
+    __log_level_14 = (3);
+    __nle_jacobian_update_mode_19 = (2);
+    __nle_solver_exit_criterion_22 = (3);
+    __nle_solver_max_iter_23 = (100);
+    __nle_solver_max_iter_no_jacobian_24 = (10);
+    __residual_equation_scaling_35 = (1);
     __block_jacobian_check_1 = (JMI_FALSE);
     __block_solver_profiling_4 = (JMI_FALSE);
-    __enforce_bounds_9 = (JMI_TRUE);
-    __nle_brent_ignore_error_15 = (JMI_FALSE);
-    __nle_solver_check_jac_cond_19 = (JMI_FALSE);
-    __nle_solver_use_last_integrator_step_30 = (JMI_TRUE);
-    __nle_solver_use_nominals_as_fallback_31 = (JMI_TRUE);
-    __rescale_after_singular_jac_32 = (JMI_TRUE);
-    __rescale_each_step_33 = (JMI_FALSE);
-    __runtime_log_to_file_35 = (JMI_FALSE);
-    __use_Brent_in_1d_37 = (JMI_TRUE);
-    __use_jacobian_equilibration_38 = (JMI_FALSE);
-    __use_newton_for_brent_39 = (JMI_TRUE);
+    __enforce_bounds_10 = (JMI_TRUE);
+    __nle_brent_ignore_error_16 = (JMI_FALSE);
+    __nle_solver_check_jac_cond_20 = (JMI_FALSE);
+    __nle_solver_use_last_integrator_step_31 = (JMI_TRUE);
+    __nle_solver_use_nominals_as_fallback_32 = (JMI_TRUE);
+    __rescale_after_singular_jac_33 = (JMI_TRUE);
+    __rescale_each_step_34 = (JMI_FALSE);
+    __runtime_log_to_file_36 = (JMI_FALSE);
+    __use_Brent_in_1d_38 = (JMI_TRUE);
+    __use_jacobian_equilibration_39 = (JMI_FALSE);
+    __use_newton_for_brent_40 = (JMI_TRUE);
     JMI_DYNAMIC_FREE()
     return ef;
 }
 ")})));
 end TestRuntimeOptions1;
+
+model OdeSparsity1
+    Real x[4](each start = 1);
+    Real y = x[1] * x[2];
+    Real z;
+equation
+    der(x[1]) = y;
+    der(x[2]) = -x[2];
+    der(x[3]) = z;
+    z + sin(z) = x[4];
+    der(x[4]) = time;
+
+annotation(__JModelica(UnitTesting(tests={
+    CCodeGenTestCase(
+        name="OdeSparsity1",
+        description="Which states the derivatives depend on, also through other variables",
+        template="$C_DAE_ode_sparsity$",
+        generatedCode="
+static const jmi_int_t DAE_ode_col_ptr[] = {
+    0, 1, 3, 3, 4
+};
+static const jmi_int_t DAE_ode_row_ind[] = {
+    0, 0, 1, 2
+};
+")})));
+end OdeSparsity1;
+
+model OdeSparsity2
+    Real x[3](each start = 1);
+equation
+    for i in 1:3 loop
+        der(x[i]) = -i * sum(x);
+    end for;
+
+annotation(__JModelica(UnitTesting(tests={
+    CCodeGenTestCase(
+        name="OdeSparsity2",
+        description="No structure if all derivatives depend on all states",
+        template="$C_DAE_ode_sparsity$",
+        generatedCode="
+static const jmi_int_t* const DAE_ode_col_ptr = NULL;
+static const jmi_int_t* const DAE_ode_row_ind = NULL;
+")})));
+end OdeSparsity2;
+
+model OdeSparsity3
+    Real x;
+    Real y;
+    Real vx;
+    Real vy;
+    Real a;
+equation
+    der(x) = vx;
+    der(y) = vy;
+    der(vx) = a * x;
+    der(vy) = a * y - 9.81;
+    x ^ 2 + y ^ 2 = 1;
+
+annotation(__JModelica(UnitTesting(tests={
+    CCodeGenTestCase(
+        name="OdeSparsity3",
+        description="No structure if the states are chosen during the simulation",
+        dynamic_states=true,
+        template="$C_DAE_ode_sparsity$",
+        generatedCode="
+static const jmi_int_t* const DAE_ode_col_ptr = NULL;
+static const jmi_int_t* const DAE_ode_row_ind = NULL;
+")})));
+end OdeSparsity3;
 
 
 

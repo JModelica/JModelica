@@ -98,6 +98,7 @@ struct jmi_ode_problem_t {
     
     jmi_ode_event_info_t  event_info;
     jmi_ode_sizes_t       sizes;                /**< \brief The dimensions of the ODE problem. */
+    const jmi_ode_sparsity_t* sparsity;         /**< \brief The structure of the Jacobian, or NULL if it is not known. */
     jmi_real_t            time;                 /**< \brief The time, independent variable of the ODE. */
     jmi_real_t*           states;               /**< \brief The states of the ODE. */
     jmi_real_t*           nominals;             /**< \brief The nominals for the states. */

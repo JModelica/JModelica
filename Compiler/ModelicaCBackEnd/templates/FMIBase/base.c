@@ -91,6 +91,8 @@ $C_DAE_relations$
 
 $C_DAE_nominals$
 
+$C_DAE_ode_sparsity$
+
 $C_runtime_option_map$
 
 $C_dynamic_state_coefficients$
@@ -156,6 +158,8 @@ int jmi_new(jmi_t** jmi, jmi_callbacks_t* jmi_callbacks) {
                   (int (*))DAE_relations, N_dynamic_state_sets,
                   (jmi_real_t *) DAE_nominals, Scaling_method, N_ext_objs,
                   Homotopy_block, jmi_callbacks);
+    (*jmi)->ode_sparsity.col_ptr = DAE_ode_col_ptr;
+    (*jmi)->ode_sparsity.row_ind = DAE_ode_row_ind;
 
 $C_dynamic_state_add_call$
 

@@ -87,23 +87,30 @@ void jmi_me_delete_modules(jmi_t* jmi) {
     jmi_get_set_module_destroy(jmi);
 }
 
-void jmi_setup_experiment(jmi_t* jmi, jmi_boolean tolerance_defined,
-                          jmi_real_t relative_tolerance) {
-    
-    jmi_update_runtime_options(jmi);
+/* Compute the tolerances from the options and the tolerance of the experiment. */
+static void jmi_update_tolerances(jmi_t* jmi) {
     /* Sets the relative tolerance to a default value for use in Kinsol when tolerance controlled is false */
-    if (tolerance_defined == FALSE) {
+    if (!jmi->tolerance_defined) {
         jmi->events_epsilon = jmi->options.events_default_tol; /* Used in the event detection */
         jmi->newton_tolerance = jmi->options.nle_solver_default_tol; /* Used in the Newton iteration */
     } else {
-        jmi->events_epsilon = jmi->options.events_tol_factor*relative_tolerance; /* Used in the event detection */
-        jmi->newton_tolerance = jmi->options.nle_solver_tol_factor*relative_tolerance; /* Used in the Newton iteration */
+        jmi->events_epsilon = jmi->options.events_tol_factor*jmi->relative_tolerance; /* Used in the event detection */
+        jmi->newton_tolerance = jmi->options.nle_solver_tol_factor*jmi->relative_tolerance; /* Used in the Newton iteration */
     }
     jmi->time_events_epsilon = jmi->options.time_events_default_tol;
 
     jmi->options.block_solver_options.res_tol = jmi->newton_tolerance;
     jmi->options.block_solver_options.events_epsilon = jmi->events_epsilon;
     jmi->options.block_solver_options.time_events_epsilon = jmi->time_events_epsilon;
+}
+
+void jmi_setup_experiment(jmi_t* jmi, jmi_boolean tolerance_defined,
+                          jmi_real_t relative_tolerance) {
+    
+    jmi->tolerance_defined = tolerance_defined != FALSE;
+    jmi->relative_tolerance = relative_tolerance;
+    jmi_update_runtime_options(jmi);
+    jmi_update_tolerances(jmi);
 }
 
 int jmi_initialize(jmi_t* jmi) {
@@ -121,6 +128,7 @@ int jmi_initialize(jmi_t* jmi) {
     log_level = jmi->jmi_callbacks.log_options.log_level;
     jmi_update_runtime_options(jmi);
     jmi->jmi_callbacks.log_options.log_level = log_level;
+    jmi_update_tolerances(jmi);
     
     if (jmi->jmi_callbacks.log_options.log_level >= 4){
         top_node =jmi_log_enter_fmt(jmi->log, logInfo, "Initialization", 

@@ -215,6 +215,20 @@
         }
     }
     
+    private static List importClauses(SrcDot packageName, List names, SrcComment comment) {
+        List clauses = new List();
+        for (int i = 0; i < names.getNumChildNoTransform(); i++) {
+            SrcNamedAccess name = (SrcNamedAccess) names.getChildNoTransform(i);
+            SrcDot access = (SrcDot) packageName.fullCopy();
+            access.addSrcNamedAccess(name);
+            access.setLocationNoTree(name);
+            SrcImportClause clause = new SrcImportClauseQualified(access, (SrcComment) comment.fullCopy());
+            clause.setLocationNoTree(name);
+            clauses.add(clause);
+        }
+        return clauses;
+    }
+
     private static class Bool extends AbstractAdjustableSymbol {
         public final boolean value;
         
@@ -636,19 +650,42 @@ List element_plus
     {: 
         return element_plus.add(element);
     :}
+    | import_list
+    {:
+        return import_list;
+    :}
+    | element_plus
+      import_list
+    {:
+        for (int i = 0; i < import_list.getNumChildNoTransform(); i++) {
+            element_plus.add(import_list.getChildNoTransform(i));
+        }
+        return element_plus;
+    :}
+    ;
+
+List element_star
+    = element_plus
+    {:
+        return element_plus;
+    :}
+    | /* blank */
+    {:
+        return new List();
+    :}
     ;
 
 
 SrcClause clause
     = PUBLIC
-      element*
+      element_star
     {:
-        return new SrcPublicElementList(element);
+        return new SrcPublicElementList(element_star);
     :}
     | PROTECTED
-      element*
+      element_star
     {:
-        return new SrcProtectedElementList(element);
+        return new SrcProtectedElementList(element_star);
     :}
     | EQUATION
       abstract_equation*
@@ -870,6 +907,45 @@ SrcImportClause import_clause
       comment
     {:
         return new SrcImportClauseRename(access_scalar, comment, alias);
+    :}
+    ;
+
+/* The same as an import clause for each of the names. */
+List import_list
+    = IMPORT
+      access_scalar_dot
+      DOT
+      LBRACE
+      import_names
+      RBRACE
+      comment
+      SEMICOLON
+    {:
+        return importClauses(access_scalar_dot, import_names, comment);
+    :}
+    | IMPORT
+      access_single_scalar
+      DOT
+      LBRACE
+      import_names
+      RBRACE
+      comment
+      SEMICOLON
+    {:
+        return importClauses(new SrcDot(new List(access_single_scalar)), import_names, comment);
+    :}
+    ;
+
+List import_names
+    = access_single_scalar
+    {:
+        return new List(access_single_scalar);
+    :}
+    | import_names
+      COMMA
+      access_single_scalar
+    {:
+        return import_names.add(access_single_scalar);
     :}
     ;
 

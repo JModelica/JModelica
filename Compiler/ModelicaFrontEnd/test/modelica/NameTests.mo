@@ -2522,6 +2522,80 @@ Error at line 3, column 5, in file 'Compiler/ModelicaFrontEnd/test/modelica/Name
 ")})));
 end ImportTest12;
 
+package ImportTest13Package
+    constant Real a = 1;
+    package Inner
+        type B = Real(unit = "m");
+        constant Real c = 2;
+        function d
+            input Real x;
+            output Real y = x + 1;
+        algorithm
+        end d;
+    end Inner;
+end ImportTest13Package;
+
+model ImportTest13
+    model M
+        import NameTests.ImportTest13Package.Inner.{B, c, d};
+        import Modelica.{Constants, SIunits};
+        SIunits.Length x = Constants.pi;
+        B y = c;
+        Real z = d(time);
+    protected
+        import NameTests.{ImportTest13Package};
+        constant Real a = ImportTest13Package.a;
+    end M;
+
+    M m;
+
+    annotation(__JModelica(UnitTesting(tests={
+        FlatteningTestCase(
+            name="ImportTest13",
+            description="Importing several names from a package",
+            flatModel="
+fclass NameTests.ImportTest13
+ Modelica.SIunits.Length m.x = 3.141592653589793;
+ NameTests.ImportTest13Package.Inner.B m.y = 2.0;
+ Real m.z = NameTests.ImportTest13Package.Inner.d(time);
+protected
+ constant Real m.a = 1;
+
+public
+ function NameTests.ImportTest13Package.Inner.d
+  input Real x;
+  output Real y;
+ algorithm
+  y := x + 1;
+  return;
+ end NameTests.ImportTest13Package.Inner.d;
+
+ type Modelica.SIunits.Length = Real(final quantity = \"Length\",final unit = \"m\");
+ type NameTests.ImportTest13Package.Inner.B = Real(unit = \"m\");
+end NameTests.ImportTest13;
+")})));
+end ImportTest13;
+
+
+model ImportTest14
+    import NameTests.ImportTest13Package.Inner.{B,
+        Missing};
+    B x = 1;
+    Missing y = 1;
+
+    annotation(__JModelica(UnitTesting(tests={
+        ErrorTestCase(
+            name="ImportTest14",
+            description="Check that the error for a missing name is where the name is",
+            errorMessage="
+Error at line 3, column 9, in file '...':
+  Cannot find class or component declaration for Missing
+
+Error at line 5, column 5, in file '...':
+  Cannot find class declaration for Missing
+")})));
+end ImportTest14;
+
 
 model ShortClassDeclTest1
   model A

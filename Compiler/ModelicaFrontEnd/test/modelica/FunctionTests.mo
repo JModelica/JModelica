@@ -17863,4 +17863,121 @@ Error at line 18, column 21, in file '...':
 ")})));
 end AssignmentSizeCheck5;
 
+model Purity1
+    impure function f
+        input Real x;
+        output Real y;
+    algorithm
+        y := x + 1;
+    end f;
+
+    pure function g
+        input Real x;
+        output Real y;
+    algorithm
+        y := pure(f(x));
+    end g;
+
+    function h
+        input Real x;
+        output Real y;
+    algorithm
+        y := pure(f(x));
+    end h;
+
+    parameter Real a = f(1);
+    parameter Real b = g(1);
+    Real c = h(time);
+    discrete Real d(start = 0, fixed = true);
+equation
+    when time > 1 then
+        d = f(2);
+    end when;
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Purity1",
+        description="The prefixes pure and impure, and the operator pure(). A call of an impure function is not evaluated.",
+        inline_functions="none",
+        flatModel="
+fclass FunctionTests.Purity1
+ parameter Real a;
+ parameter Real b = 2.0 /* 2.0 */;
+ Real c;
+ discrete Real d(start = 0,fixed = true);
+ discrete Boolean temp_1;
+initial equation
+ pre(d) = 0;
+ pre(temp_1) = false;
+parameter equation
+ a = FunctionTests.Purity1.f(1);
+equation
+ temp_1 = time > 1;
+ d = if temp_1 and not pre(temp_1) then FunctionTests.Purity1.f(2) else pre(d);
+ c = FunctionTests.Purity1.h(time);
+
+public
+ impure function FunctionTests.Purity1.f
+  input Real x;
+  output Real y;
+ algorithm
+  y := x + 1;
+  return;
+ end FunctionTests.Purity1.f;
+
+ function FunctionTests.Purity1.h
+  input Real x;
+  output Real y;
+ algorithm
+  y := FunctionTests.Purity1.f(x);
+  return;
+ end FunctionTests.Purity1.h;
+
+end FunctionTests.Purity1;
+")})));
+end Purity1;
+
+model Purity2
+    encapsulated operator record R
+        Real x;
+
+        encapsulated pure operator function '-'
+            import FunctionTests.Purity2.R;
+            input R a;
+            output R b;
+        algorithm
+            b := R(-a.x);
+        end '-';
+    end R;
+
+    R r = -R(time);
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Purity2",
+        description="The prefix pure of an operator function",
+        inline_functions="none",
+        flatModel="
+fclass FunctionTests.Purity2
+ Real r.x;
+equation
+ (FunctionTests.Purity2.R(r.x)) = FunctionTests.Purity2.R.'-'(FunctionTests.Purity2.R(time));
+
+public
+ function FunctionTests.Purity2.R.'-'
+  input FunctionTests.Purity2.R a;
+  output FunctionTests.Purity2.R b;
+ algorithm
+  b.x := - a.x;
+  return;
+ end FunctionTests.Purity2.R.'-';
+
+ record FunctionTests.Purity2.R
+  Real x;
+ end FunctionTests.Purity2.R;
+
+end FunctionTests.Purity2;
+")})));
+end Purity2;
+
 end FunctionTests;

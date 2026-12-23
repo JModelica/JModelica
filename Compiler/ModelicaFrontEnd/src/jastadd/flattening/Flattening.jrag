@@ -506,6 +506,7 @@ aspect Flattening {
     protected FFunctionDecl InstBaseClassDecl.createFFunction(Flattener f, InstExternal ie) {
         FFunctionDecl ffd = createFFunctionDecl();
         ffd.setFAccess(new FAccessString(qualifiedName()));
+        ffd.setImpure(getInstRestriction().isImpure());
         f.addFFunctionDecl(ffd);
         
         List<FFunctionVariable> vars = new List<FFunctionVariable>();

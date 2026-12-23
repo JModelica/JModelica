@@ -1,0 +1,47 @@
+/*
+    Copyright (C) 2026 The JModelica contributors
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, version 3 of the License.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/**
+ * The prefixes pure and impure of functions, from version 3.3 of the language.
+ *
+ * A function without a prefix is treated as pure. The specification wants external functions
+ * to have one, but older libraries do not.
+ */
+aspect FunctionPurity {
+
+    private String SrcFunction.purityPrefix = "";
+    public String SrcFunction.purityPrefix() { return purityPrefix; }
+
+    public SrcFunction SrcFunction.declarePure() {
+        purityPrefix = "pure ";
+        return this;
+    }
+
+    public SrcFunction SrcFunction.declareImpure() {
+        purityPrefix = "impure ";
+        return this;
+    }
+
+    private String InstFunction.purityPrefix = "";
+    public InstFunction InstFunction.copyPurity(SrcFunction source) {
+        purityPrefix = source.purityPrefix();
+        return this;
+    }
+
+    syn boolean InstRestriction.isImpure() = false;
+    eq InstFunction.isImpure()             = purityPrefix.equals("impure ");
+
+}

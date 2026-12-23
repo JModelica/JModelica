@@ -1585,10 +1585,10 @@ aspect InstanceTreeConstruction {
     public InstExpandableConnector SrcExpandableConnector.newInstRestriction() { return new InstExpandableConnector(); }
     public InstMType               SrcType.newInstRestriction()               { return new InstMType(); }
     public InstMPackage            SrcPackage.newInstRestriction()            { return new InstMPackage(); }
-    public InstFunction            SrcFunction.newInstRestriction()            { return new InstFunction(); }
+    public InstFunction            SrcFunction.newInstRestriction()            { return new InstFunction().copyPurity(this); }
     public InstMRecord             SrcRecord.newInstRestriction()              { return new InstMRecord(); }
     public InstOperator            SrcOperator.newInstRestriction()            { return new InstOperator(); }
-    public InstOperatorFunction    SrcOperatorFunction.newInstRestriction()    { return new InstOperatorFunction(); }
+    public InstOperatorFunction    SrcOperatorFunction.newInstRestriction()    { return (InstOperatorFunction) new InstOperatorFunction().copyPurity(this); }
     public InstOperatorRecord      SrcOperatorRecord.newInstRestriction()      { return new InstOperatorRecord(); }
 
     /**

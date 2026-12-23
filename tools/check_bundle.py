@@ -76,8 +76,12 @@ def compile_fmu(home: Path, case: Case, out: Path) -> Path:
     # The launcher has to find everything itself.
     env = {k: v for k, v in os.environ.items()
            if k not in ("JMODELICA_HOME", "MODELICAPATH", "SUNDIALS_HOME", "JAVA_HOME")}
+    return run_compiler([str(launcher)], env, case, out)
+
+
+def run_compiler(compiler: list[str], env: dict[str, str], case: Case, out: Path) -> Path:
     command = [
-        str(launcher),
+        *compiler,
         "-log=w",
         f"-target={case.target}",
         f"-version={case.fmi}",

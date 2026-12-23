@@ -69,12 +69,16 @@ set(JMIBlockSourcesPartial
 set(JMIODESolverSourcesPartial
     jmi_ode_cvode.h
     jmi_ode_euler.h
+    jmi_ode_jacobian.h
+    jmi_sparse_lu.h
     jmi_ode_solver.h
     jmi_ode_solver_impl.h
     jmi_ode_problem.h
     
     jmi_ode_cvode.c
     jmi_ode_euler.c
+    jmi_ode_jacobian.c
+    jmi_sparse_lu.c
     jmi_ode_solver.c
     jmi_ode_problem.c
 )

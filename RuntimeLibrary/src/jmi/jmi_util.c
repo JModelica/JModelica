@@ -208,6 +208,7 @@ void jmi_init_runtime_options(jmi_t *jmi, jmi_options_t* op) {
     op->events_tol_factor = 0.0001;               /**< \brief Tolerance safety factor for the event iterations. */
     op->cs_solver = JMI_ODE_CVODE;                /**< \brief Option for changing the internal CS solver. */
     op->cs_rel_tol = 1e-6;                        /**< \brief Default tolerance for the adaptive solvers in the CS case. */
+    op->cs_linear_solver = JMI_ODE_LINEAR_SOLVER_AUTO; /**< \brief Option for the linear solver of the internal CVode solver. */
     op->cs_step_size = 1e-3;                      /**< \brief Default step-size for the non-adaptive solvers in the CS case. */   
     op->cs_experimental_mode = 0;
 

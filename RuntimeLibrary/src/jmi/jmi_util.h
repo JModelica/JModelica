@@ -195,6 +195,7 @@ typedef struct jmi_options_t {
 
     int cs_solver;                          /**< \brief Option for changing the internal CS solver */
     double cs_rel_tol;                      /** < \brief Default tolerance for the adaptive solvers in the CS case. */
+    int cs_linear_solver;                   /**< \brief Option for the linear solver of the internal CVode solver */
     double cs_step_size;                    /** < \brief Default step-size for the non-adaptive solvers in the CS case. */   
     int cs_experimental_mode;  
 } jmi_options_t;

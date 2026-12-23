@@ -195,6 +195,7 @@ fmi2Status fmi2_cs_instantiate(fmi2Component c,
     fmi2_cs->cs_data = jmi_new_cs_data(c, jmi->n_real_u);
     fmi2_cs -> ode_problem = jmi_new_ode_problem(&jmi->jmi_callbacks,
         fmi2_cs->cs_data, ode_callbacks, ode_sizes, jmi->log);
+    fmi2_cs -> ode_problem -> sparsity = &jmi->ode_sparsity;
     
     return fmi2OK;
 }

@@ -41,6 +41,26 @@ package BundleTests
     error = max(abs(x[i] - 1) for i in 1:n);
   end SparseLoop;
 
+  model HeatRod "Sparse Jacobian of the integrator. The first mode of the rod decays by itself"
+    parameter Integer n = 200;
+    parameter Real k = n ^ 2;
+    final parameter Real pi = 2 * asin(1);
+    final parameter Real rate = 4 * k * sin(pi / (2 * (n + 1))) ^ 2;
+    Real T[n](start = {sin(pi * i / (n + 1)) for i in 1:n}, each fixed = true);
+    discrete Real half(start = -1, fixed = true) "Time at which the middle has cooled down by half";
+    output Real error;
+  equation
+    der(T[1]) = k * (T[2] - 2 * T[1]);
+    for i in 2:n - 1 loop
+      der(T[i]) = k * (T[i - 1] - 2 * T[i] + T[i + 1]);
+    end for;
+    der(T[n]) = k * (T[n - 1] - 2 * T[n]);
+    when T[100] < 0.5 * sin(pi * 100 / (n + 1)) then
+      half = rate * time;
+    end when;
+    error = max(abs(T[i] - sin(pi * i / (n + 1)) * exp(-rate * time)) for i in 1:n);
+  end HeatRod;
+
   model DynamicStates "A pendulum in Cartesian coordinates. Its state has to change between x and y"
     parameter Real L = 1;
     parameter Real g = 9.81;

@@ -57,6 +57,12 @@ typedef struct jmi_modules_t jmi_modules_t;                         /**< \brief 
 typedef struct jmi_module_t jmi_module_t;                           /**< \brief Forward declaration of struct. */
 typedef struct jmi_chattering_t jmi_chattering_t;                   /**< \brief Forward declaration of struct. */
 
+/** \brief Which states each state derivative depends on, as compressed columns. */
+typedef struct {
+    const jmi_int_t* col_ptr;   /**< \brief Where the column of each state starts in row_ind, and the end. NULL if the structure is not known. */
+    const jmi_int_t* row_ind;   /**< \brief The derivatives that depend on the state. */
+} jmi_ode_sparsity_t;
+
 #define JMI_MAX(X,Y) ((X) > (Y) ? (X) : (Y))
 #define JMI_MIN(X,Y) ((X) < (Y) ? (X) : (Y))
 #define JMI_ABS(X)   ((X) < (0) ? (-1*(X)) : (X))

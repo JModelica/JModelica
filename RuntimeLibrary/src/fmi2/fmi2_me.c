@@ -276,6 +276,7 @@ fmi2Status fmi2_enter_initialization_mode(fmi2Component c) {
         options.method                  = jmi->options.cs_solver;
         options.euler_options.step_size = jmi->options.cs_step_size;
         options.cvode_options.rel_tol   = jmi->options.cs_rel_tol;
+        options.cvode_options.linear_solver = jmi->options.cs_linear_solver;
         options.experimental_mode       = jmi->options.cs_experimental_mode;
         
         /* Create solver */

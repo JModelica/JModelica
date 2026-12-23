@@ -171,6 +171,45 @@ public class CGenerator extends GenericGenerator {
     
     }
 
+    /**
+     * C: the states that each state derivative depends on, as compressed columns
+     */
+    public class DAETag_C_odeSparsity extends DAETag {
+
+        private static final int PER_LINE = 20;
+
+        public DAETag_C_odeSparsity(AbstractGenerator myGenerator, FClass fclass) {
+            super("C_DAE_ode_sparsity", myGenerator, fclass);
+        }
+
+        public void generate(CodeStream str) {
+            ArrayList<ArrayList<Integer>> columns = fclass.odeSparsity();
+            if (columns == null) {
+                str.print("static const jmi_int_t* const DAE_ode_col_ptr = NULL;\n");
+                str.print("static const jmi_int_t* const DAE_ode_row_ind = NULL;");
+                return;
+            }
+            ArrayList<Integer> ptr = new ArrayList<Integer>();
+            ArrayList<Integer> ind = new ArrayList<Integer>();
+            ptr.add(0);
+            for (ArrayList<Integer> column : columns) {
+                ind.addAll(column);
+                ptr.add(ind.size());
+            }
+            generateArray(str, "DAE_ode_col_ptr", ptr);
+            str.print("\n");
+            generateArray(str, "DAE_ode_row_ind", ind);
+        }
+
+        private void generateArray(CodeStream str, String name, ArrayList<Integer> values) {
+            str.print("static const jmi_int_t ", name, "[] = {");
+            for (int i = 0; i < values.size(); i++) {
+                str.print(i == 0 ? "" : ",", i % PER_LINE == 0 ? "\n    " : " ", values.get(i));
+            }
+            str.print(values.isEmpty() ? " 0 };" : "\n};");
+        }
+    }
+
     
     /**
      * C: equation residuals

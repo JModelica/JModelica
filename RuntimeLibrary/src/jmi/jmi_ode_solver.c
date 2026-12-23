@@ -29,6 +29,7 @@ jmi_ode_solver_options_t jmi_ode_solver_default_options(void) {
     options.experimental_mode = jmi_cs_experimental_none;
     options.method = JMI_ODE_CVODE;
     options.cvode_options.rel_tol = 1e-6;
+    options.cvode_options.linear_solver = JMI_ODE_LINEAR_SOLVER_AUTO;
     options.euler_options.step_size = 0.001;
     
     return options;
@@ -58,6 +59,7 @@ jmi_ode_solver_t* jmi_new_ode_solver(jmi_ode_problem_t* problem, jmi_ode_solver_
     solver->experimental_mode = solver_options.experimental_mode;
     solver->step_size =solver_options.euler_options.step_size;
     solver->rel_tol = solver_options.cvode_options.rel_tol;
+    solver->linear_solver = solver_options.cvode_options.linear_solver;
     
     switch(solver_options.method) {
     case JMI_ODE_CVODE: {

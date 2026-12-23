@@ -236,6 +236,7 @@ fmiComponent fmi1_cs_instantiate_slave(fmiString instanceName, fmiString GUID, f
                                                  ode_callbacks,
                                                  ode_sizes,
                                                  jmi->log);
+    component->ode_problem->sparsity = &jmi->ode_sparsity;
     /* In case fmi1_me_instantiate_model was not called, log struct have to
      * be created as:
      * ode_problem -> log = jmi_log_init(jmi_callbacks); */
@@ -301,6 +302,7 @@ fmiStatus fmi1_cs_initialize_slave(fmiComponent c, fmiReal tStart,
     options.method                  = fmi1_me->jmi.options.cs_solver;
     options.euler_options.step_size = fmi1_me->jmi.options.cs_step_size;
     options.cvode_options.rel_tol   = fmi1_me->jmi.options.cs_rel_tol;
+    options.cvode_options.linear_solver = fmi1_me->jmi.options.cs_linear_solver;
     options.experimental_mode       = fmi1_me->jmi.options.cs_experimental_mode;
     
     /* Create solver */

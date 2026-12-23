@@ -27,6 +27,7 @@
 #include "jmi_ode_solver_impl.h"
 #include "jmi_ode_problem.h"
 #include "jmi_ode_cvode.h"
+#include "jmi_ode_jacobian.h"
 #include "jmi_log.h"
 
 int cv_rhs(realtype t, N_Vector yy, N_Vector yydot, void *problem_data){
@@ -242,10 +243,11 @@ int jmi_ode_cvode_new(jmi_ode_cvode_t** integrator_ptr, jmi_ode_solver_t* solver
         return -1;
     }
 
-    if (problem->sizes.states > 0) {
-        flag = CVDense(cvode_mem, problem->sizes.states);
-    }else{
-        flag = CVDense(cvode_mem, 1);
+    flag = jmi_ode_jacobian_attach(cvode_mem, problem, solver->linear_solver);
+    if (flag == 0) {
+        flag = CVDense(cvode_mem, problem->sizes.states > 0 ? problem->sizes.states : 1);
+    } else if (flag > 0) {
+        flag = 0;
     }
     if(flag!=0){
         jmi_log_node(problem->log, logError, "Error", "Failed to specify the linear solver. Returned with <error_flag: %d>", flag);

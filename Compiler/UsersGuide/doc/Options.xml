@@ -992,6 +992,19 @@
               </row>
               <row>
                 <entry>
+                  <literal>cs_linear_solver</literal>
+                </entry>
+                <entry>
+                  <literal>integer</literal>
+                  /
+                  <literal>0</literal>
+                </entry>
+                <entry>
+                Specifies the linear solver of the CVode solver in Co-Simulation. 0 - chosen from the size and the structure of the model, 1 - dense, with a Jacobian that takes an evaluation for each state, 2 - sparse.
+                </entry>
+              </row>
+              <row>
+                <entry>
                   <literal>cs_rel_tol</literal>
                 </entry>
                 <entry>

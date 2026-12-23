@@ -1,0 +1,52 @@
+/*
+    Copyright (C) 2026 The JModelica contributors
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, version 3 of the License.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+aspect CCodeGenOdeSparsity {
+
+    /**
+     * For each state, in the order of the state vector, the indices of the state derivatives
+     * that depend on it. Is null if that is not known, or if most of them depend on most states.
+     */
+    public ArrayList<ArrayList<Integer>> FClass.odeSparsity() {
+        ZCategoryEntry states = differentiatedRealVariables();
+        ZCategoryEntry derivatives = varRefMap().getBy(ZOrdinaryCategory.DERIVATIVE);
+        int n = states.size();
+        // The states of a dynamic state set are chosen during the simulation.
+        if (!myOptions().getBooleanOption("generate_ode") || n == 0 || derivatives.size() != n ||
+                getDynamicStateManager().getNumSet() > 0) {
+            return null;
+        }
+        ArrayList<ArrayList<Integer>> columns = new ArrayList<ArrayList<Integer>>(n);
+        for (int i = 0; i < n; i++) {
+            columns.add(new ArrayList<Integer>());
+        }
+        long elements = 0;
+        for (FVariable derivative : derivatives) {
+            if (derivative.myDAEEquationBlock() == null) {
+                return null;
+            }
+            int row = derivatives.getIndexFor(derivative) - derivatives.offset();
+            for (FVariable state : derivative.dependsOn()) {
+                if (state.isDifferentiatedVariable()) {
+                    columns.get(states.getIndexFor(state) - states.offset()).add(row);
+                    elements++;
+                }
+            }
+        }
+        return n > 2 && 2 * elements > (long) n * n ? null : columns;
+    }
+
+}

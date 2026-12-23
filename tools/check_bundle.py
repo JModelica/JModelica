@@ -41,10 +41,12 @@ class Case:
     # Variable name -> (expected final value, absolute tolerance).
     expected: dict[str, tuple[float, float]]
     files: list[Path] = field(default_factory=lambda: [MODELS])
+    parameters: dict[str, float] = field(default_factory=dict)
 
     @property
     def label(self) -> str:
-        return f"{self.model} (FMI {self.fmi} {self.target})"
+        parameters = "".join(f", {name}={value}" for name, value in self.parameters.items())
+        return f"{self.model} (FMI {self.fmi} {self.target}{parameters})"
 
 
 CASES = [
@@ -55,6 +57,10 @@ CASES = [
     Case("BundleTests.NonlinearLoop", "cs", "2.0", 1.0, {"residual": (0.0, 1e-5)}),
     Case("BundleTests.LinearSystem", "me", "2.0", 1.0, {"error": (0.0, 1e-9)}),
     Case("BundleTests.SparseLoop", "cs", "2.0", 1.0, {"error": (0.0, 1e-9)}),
+    Case("BundleTests.HeatRod", "cs", "2.0", 0.2, {"error": (0.0, 1e-4), "half": (math.log(2), 1e-4)}),
+    Case("BundleTests.HeatRod", "cs", "1.0", 0.2, {"error": (0.0, 1e-4), "half": (math.log(2), 1e-4)}),
+    Case("BundleTests.HeatRod", "cs", "2.0", 0.2, {"error": (0.0, 1e-4), "half": (math.log(2), 1e-4)},
+         parameters={"_cs_linear_solver": 1}),
     Case("BundleTests.DynamicStates", "cs", "2.0", 2.0, {"x": (0.765391, 1e-3), "y": (-0.643565, 1e-3)}),
     Case("BundleTests.Bounce", "cs", "2.0", 1.0,
          {"firstImpact": (math.sqrt(2 / 9.81), 1e-4)}),
@@ -140,6 +146,7 @@ def run_simulation(simulate_fmu, fmu: Path, case: Case):
         relative_tolerance=1e-6,
         fmi_type="ModelExchange" if case.target == "me" else "CoSimulation",
         output=list(case.expected),
+        start_values=case.parameters,
         # FMPy's integrator steps past the end and interpolates back. Told of a
         # stop time, the FMU rejects that, as the FMI standard says it should.
         set_stop_time=case.target == "cs",

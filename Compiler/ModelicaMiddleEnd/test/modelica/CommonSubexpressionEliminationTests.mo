@@ -856,4 +856,43 @@ end CommonSubexpressionEliminationTests.WhenExp1;
 ")})));
 end WhenExp1;
 
+model Impure1
+    impure function f
+        input Real x;
+        output Real y;
+    algorithm
+        y := x;
+        annotation(Inline=false);
+    end f;
+
+    Real y1 = f(time);
+    Real y2 = f(time);
+
+    annotation(__JModelica(UnitTesting(tests={
+        TransformCanonicalTestCase(
+            name="Impure1",
+            description="Two calls of an impure function are not the same",
+            common_subexp_elim=true,
+            flatModel="
+fclass CommonSubexpressionEliminationTests.Impure1
+ Real y1;
+ Real y2;
+equation
+ y1 = CommonSubexpressionEliminationTests.Impure1.f(time);
+ y2 = CommonSubexpressionEliminationTests.Impure1.f(time);
+
+public
+ impure function CommonSubexpressionEliminationTests.Impure1.f
+  input Real x;
+  output Real y;
+ algorithm
+  y := x;
+  return;
+ annotation(Inline = false);
+ end CommonSubexpressionEliminationTests.Impure1.f;
+
+end CommonSubexpressionEliminationTests.Impure1;
+")})));
+end Impure1;
+
 end CommonSubexpressionEliminationTests;

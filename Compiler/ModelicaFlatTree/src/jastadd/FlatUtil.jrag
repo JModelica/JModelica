@@ -1110,6 +1110,23 @@ aspect FlatFunctionUtils {
     syn boolean FFunctionVariable.isPartialFunction() = type().isFunction();
     
     syn boolean FFunctionCall.isPartialFunctionCall() = false;
+
+    private boolean FFunctionDecl.impure = false;
+
+    /**
+     * Is this function declared with the prefix impure?
+     */
+    public boolean FFunctionDecl.isImpure() { return impure; }
+    public void FFunctionDecl.setImpure(boolean impure) { this.impure = impure; }
+
+    /**
+     * Does this call a function that is declared with the prefix impure? Such a call can not
+     * be shared with another one that looks the same, or replaced with its value.
+     */
+    syn boolean FFunctionCall.isImpure() {
+        FFunctionDecl decl = myFCallable() == null ? null : myFCallable().asFFunctionDecl();
+        return decl != null && decl.isImpure();
+    }
     eq FPartialFunctionCall.isPartialFunctionCall()   = true;
      
      syn boolean FFunctionVariable.isInput()  = getTypePrefixInputOutput().inputCausality();

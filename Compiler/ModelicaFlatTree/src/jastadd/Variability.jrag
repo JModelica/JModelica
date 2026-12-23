@@ -618,7 +618,9 @@ aspect Variability {
     eq FInitialExp.expVariability()             = Variability.DISCRETE;
 
     eq FFunctionCall.expVariability() = inputVariability().combineDown(type().funcOutputVariability());
-    syn TypePrefixVariability FFunctionCall.inputVariability() = super.expVariability();
+    syn TypePrefixVariability FFunctionCall.inputVariability() =
+            /* The value of an impure function is not known before the simulation, even if its inputs are. */
+            isImpure() ? super.expVariability().combine(Variability.FIXEDPARAMETER) : super.expVariability();
 
     public int TypePrefixVariability.combineLevel() { return variabilityLevel() * 10; }
 

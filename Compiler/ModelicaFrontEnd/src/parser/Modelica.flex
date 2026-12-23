@@ -184,6 +184,8 @@ EndOfLineComment = "//" {InputCharacter}* {LineTerminator}?
   "type"          { return newSymbol(Terminals.TYPE); }
   "package"       { return newSymbol(Terminals.PACKAGE); }
   "function"      { return newSymbol(Terminals.FUNCTION); }
+  "pure"          { return newSymbol(Terminals.PURE); }
+  "impure"        { return newSymbol(Terminals.IMPURE); }
   "record"        { return newSymbol(Terminals.RECORD); }
   "operator"      { return newSymbol(Terminals.OPERATOR); }
 

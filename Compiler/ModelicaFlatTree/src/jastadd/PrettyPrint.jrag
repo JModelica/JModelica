@@ -1287,7 +1287,7 @@ aspect FlatPrettyPrint {
 	}
 
     public void FFunctionDecl.prettyPrint(Printer p, CodeStream str, String indent) {
-        str.println(indent, "function ", name());
+        str.println(indent, isImpure() ? "impure function " : "function ", name());
         getFFunctionVariables().prettyPrintWithIndent(p, str, p.indent(indent), ";");
         p.print(getFAlgorithm(), str, indent);
         getFAttributeList().prettyPrintFAnnotationAttributeList(str, p, indent, ";" + str.getLineEnder());
@@ -2072,11 +2072,11 @@ aspect FlatPrettyPrint {
     eq SrcExpandableConnector.toString() = "expandable connector";
     eq SrcType.toString()               = "type";
     eq SrcPackage.toString()            = "package";
-    eq SrcFunction.toString()            = "function";
+    eq SrcFunction.toString()            = purityPrefix() + "function";
     eq SrcRecord.toString()              = "record";
     eq SrcOperator.toString()            = "operator";
     eq SrcOperatorRecord.toString()      = "operator record";
-    eq SrcOperatorFunction.toString()    = "operator function";
+    eq SrcOperatorFunction.toString()    = purityPrefix() + "operator function";
 
     syn String InstRestriction.toString();
     eq InstModel.toString()               = "model";

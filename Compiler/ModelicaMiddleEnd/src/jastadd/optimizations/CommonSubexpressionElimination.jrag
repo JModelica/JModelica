@@ -174,7 +174,9 @@ aspect CommonSubexpressionElimination {
     
     public void FFunctionCall.collectFunctionCalls(FClass.commonSubexpressionEliminationIfSet m) {
         /* We dont try to eliminate nested function call expressions to avoid some complicated cases */
-        m.add(this);
+        if (!isImpure()) {
+            m.add(this);
+        }
     }
     
     public void FMathematicalFunctionCall.collectFunctionCalls(FClass.commonSubexpressionEliminationIfSet m) {

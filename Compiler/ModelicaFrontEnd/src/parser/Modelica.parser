@@ -544,9 +544,15 @@ SrcRestriction restriction
     | TYPE                    {: return new SrcType();               :}
     | PACKAGE                 {: return new SrcPackage();            :}
     | FUNCTION                {: return new SrcFunction();            :}
+    | PURE FUNCTION           {: return new SrcFunction().declarePure();   :}
+    | IMPURE FUNCTION         {: return new SrcFunction().declareImpure(); :}
     | RECORD                  {: return new SrcRecord();              :}
     | OPERATOR RECORD         {: return new SrcOperatorRecord();      :}
     | OPERATOR FUNCTION       {: return new SrcOperatorFunction();    :}
+    | PURE OPERATOR FUNCTION
+                              {: return new SrcOperatorFunction().declarePure();   :}
+    | IMPURE OPERATOR FUNCTION
+                              {: return new SrcOperatorFunction().declareImpure(); :}
     | OPERATOR                {: return new SrcOperator();            :}
     ;
 
@@ -1509,6 +1515,7 @@ SrcExp primary =
   | access_expression   {: return access_expression; :}
   | der_expression      {: return der_expression; :}
   | LPAREN exp.a RPAREN {: return new SrcParExp(a); :}
+  | PURE LPAREN exp.a RPAREN {: return new SrcPureExp(a); :}
   | function_call        {: return function_call; :}
   | LBRACK matrix RBRACK {: return matrix; :}
   | LBRACE function_arguments RBRACE {: return new SrcArrayConstructor(function_arguments); :}

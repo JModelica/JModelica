@@ -13993,6 +13993,79 @@ int model_init_eval_independent_start(jmi_t* jmi) {
 ")})));
 end TestRuntimeOptions1;
 
+model OdeIsReentrant1
+    function f
+        input Real x;
+        output Real y;
+    algorithm
+        y := -x;
+    end f;
+    Real x(start = 1);
+equation
+    der(x) = f(x);
+
+annotation(__JModelica(UnitTesting(tests={
+    CCodeGenTestCase(
+        name="OdeIsReentrant1",
+        description="Several threads can evaluate a function without external code",
+        template="$C_DAE_ode_is_reentrant$",
+        generatedCode="TRUE")})));
+end OdeIsReentrant1;
+
+model OdeIsReentrant2
+    function f
+        input Real x;
+        output Real y;
+        external "FORTRAN 77" y = dlamch(x) annotation(Library="lapack");
+    end f;
+    Real x(start = 1);
+equation
+    der(x) = f(x);
+
+annotation(__JModelica(UnitTesting(tests={
+    CCodeGenTestCase(
+        name="OdeIsReentrant2",
+        description="Several threads can evaluate a function of LAPACK",
+        template="$C_DAE_ode_is_reentrant$",
+        generatedCode="TRUE")})));
+end OdeIsReentrant2;
+
+model OdeIsReentrant3
+    function f
+        input Real x;
+        output Real y;
+        external "FORTRAN 77" y = dlacon(x) annotation(Library="lapack");
+    end f;
+    Real x(start = 1);
+equation
+    der(x) = f(x);
+
+annotation(__JModelica(UnitTesting(tests={
+    CCodeGenTestCase(
+        name="OdeIsReentrant3",
+        description="dlacon keeps data between calls",
+        template="$C_DAE_ode_is_reentrant$",
+        generatedCode="FALSE")})));
+end OdeIsReentrant3;
+
+model OdeIsReentrant4
+    function f
+        input Real x;
+        output Real y;
+        external "C" y = unknown(x) annotation(Library="other");
+    end f;
+    Real x(start = 1);
+equation
+    der(x) = f(x);
+
+annotation(__JModelica(UnitTesting(tests={
+    CCodeGenTestCase(
+        name="OdeIsReentrant4",
+        description="An unknown external function may keep data between calls",
+        template="$C_DAE_ode_is_reentrant$",
+        generatedCode="FALSE")})));
+end OdeIsReentrant4;
+
 model OdeSparsity1
     Real x[4](each start = 1);
     Real y = x[1] * x[2];

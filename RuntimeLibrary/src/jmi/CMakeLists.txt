@@ -207,6 +207,13 @@ if (${BUILD_ODE_SOLVER_LIB})
             target_link_libraries(jmi_ode_solver_test Threads::Threads)
         endif()
         add_test(NAME jmi_ode_solver_test COMMAND jmi_ode_solver_test)
+        
+        add_executable(jmi_lapack_test jmi_lapack_test.c)
+        target_link_libraries(jmi_lapack_test jmi_ode_solver ${JMI_SOLVER_LIBRARIES})
+        if(NOT WIN32)
+            target_link_libraries(jmi_lapack_test Threads::Threads)
+        endif()
+        add_test(NAME jmi_lapack_test COMMAND jmi_lapack_test)
     endif()
 endif()
 

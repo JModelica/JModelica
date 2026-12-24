@@ -51,7 +51,8 @@ aspect CCodeGenOdeSparsity {
 
     /**
      * Can several threads evaluate the derivatives at the same time, each with its own data?
-     * An external function may have data that all calls share. LAPACK does not.
+     * An external function may have data that all calls share. In the LAPACK that comes with
+     * JModelica, only dlacon does, which is there for old programs. LAPACK itself uses dlacn2.
      */
     public boolean FClass.odeIsReentrant() {
         if (numExternalObjectVariables() > 0) {
@@ -59,7 +60,8 @@ aspect CCodeGenOdeSparsity {
         }
         for (FExternalStmt external : myExternals()) {
             String[] libraries = external.library();
-            if (libraries == null || libraries.length != 1 || !libraries[0].equalsIgnoreCase("lapack")) {
+            if (libraries == null || libraries.length != 1 || !libraries[0].equalsIgnoreCase("lapack")
+                    || external.getName().equalsIgnoreCase("dlacon")) {
                 return false;
             }
         }

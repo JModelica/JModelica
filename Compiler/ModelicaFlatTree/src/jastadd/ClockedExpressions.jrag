@@ -167,6 +167,14 @@ aspect ClockedExpressions {
         return arr;
     }
 
+    public FExp FClockedUnary.extractRecordFExp(final String suffix) {
+        return mapArguments(new ClockedArgumentMapper() {
+            public FExp map(FExp arg) {
+                return arg == getFExp() ? arg.extractRecordFExp(suffix) : arg.fullCopy();
+            }
+        });
+    }
+
     /*
      * The clocked variability is not known until the partitions are, so the most that can be said is 
      * that the values of these expressions only change at events.

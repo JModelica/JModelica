@@ -513,6 +513,9 @@ aspect FlatTypeCheck {
             (getLeft().type().isReal() || getRight().type().isReal()) && !inFunction();
 
     public void InstIfExp.typeCheck(ErrorCheckType checkType) {
+        if (type().isClock()) {
+            getIfExp().markAsStructuralParameter(checkType);
+        }
         if (!generateTypeError()) {
             if (!getThenExp().type().equivalentTo(getElseExp().type())) {
                 getIfExp().markAsStructuralParameter(checkType);

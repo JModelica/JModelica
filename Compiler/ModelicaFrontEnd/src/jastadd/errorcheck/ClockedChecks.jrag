@@ -152,9 +152,9 @@ aspect ClockedChecks {
             return;
         }
         FType type = getFExp().type();
-        if (!type.isUnknown() && (!type.scalarType().isPrimitive() || type.isClock() && !allowsClock())) {
+        if (!type.isUnknown() && (!type.scalarType().isPrimitive() && !type.isRecord() || type.isClock() && !allowsClock())) {
             CLOCKED_ARGUMENT_TYPE.invoke(getFExp(), builtInName(), "the first argument", 
-                    allowsClock() ? "of a primitive type or a Clock" : "of a primitive type", getFExp());
+                    allowsClock() ? "of a primitive type, a record or a Clock" : "of a primitive type or a record", getFExp());
         } else if (needsVariable() && !getFExp().isAccess() && !getFExp().variability().parameterOrLess()) {
             CLOCKED_ARGUMENT_NOT_VARIABLE.invoke(getFExp(), builtInName(), getFExp());
         }

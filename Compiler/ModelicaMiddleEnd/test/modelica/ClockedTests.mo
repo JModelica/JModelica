@@ -629,6 +629,313 @@ end ClockedTests.Events.DefaultClock1;
 end DefaultClock1;
 
 
+model DefaultClock2
+    Integer n(start=0);
+    Integer m(start=0);
+equation
+    n = previous(n) + 1;
+    m = superSample(n, 4) + previous(m);
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Events_DefaultClock2",
+        description="The default clock is that of the fastest sub-partition",
+        flatModel="
+fclass ClockedTests.Events.DefaultClock2
+ discrete Integer n(start = 0,fixed = true);
+ discrete Integer m(start = 0,fixed = true);
+ discrete Boolean _clock_1_tick;
+ initial parameter Real _clock_2_start_time(fixed = false);
+ discrete Integer _clock_3_count(start = -1,fixed = true);
+ discrete Boolean _clock_4_tick;
+ discrete Integer _sampleItr_1;
+initial equation
+ _clock_2_start_time = time;
+ pre(_clock_1_tick) = false;
+ _sampleItr_1 = if time < _clock_2_start_time then 0 else ceil(time - _clock_2_start_time);
+ pre(n) = 0;
+ pre(m) = 0;
+ pre(_clock_3_count) = -1;
+ pre(_clock_4_tick) = false;
+equation
+ _clock_3_count = if _clock_1_tick and not pre(_clock_1_tick) then if pre(_clock_3_count) + 1 >= 4 then 0 else pre(_clock_3_count) + 1 else pre(_clock_3_count);
+ _clock_4_tick = _clock_1_tick and _clock_3_count == 0;
+ n = if _clock_4_tick and not pre(_clock_4_tick) then pre(n) + 1 else pre(n);
+ m = if _clock_1_tick and not pre(_clock_1_tick) then n + pre(m) else pre(m);
+ _clock_1_tick = not initial() and time >= _clock_2_start_time + pre(_sampleItr_1);
+ _sampleItr_1 = if _clock_1_tick and not pre(_clock_1_tick) then pre(_sampleItr_1) + 1 else pre(_sampleItr_1);
+ assert(time < _clock_2_start_time + (pre(_sampleItr_1) + 1), \"Too long time steps relative to sample interval.\");
+end ClockedTests.Events.DefaultClock2;
+")})));
+end DefaultClock2;
+
+
+model NoClock2
+    Real x;
+    Real y(start=0);
+equation
+    x = sample(time, Clock(1, 10));
+    y = noClock(x) + previous(y);
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Events_NoClock2",
+        description="The noClock() operator gives its clock if nothing else does",
+        flatModel="
+fclass ClockedTests.Events.NoClock2
+ discrete Real x(fixed = true);
+ discrete Real y(start = 0,fixed = true);
+ Real _clock_1_arg;
+ discrete Boolean _clock_2_tick;
+ initial parameter Real _clock_3_start_time(fixed = false);
+ discrete Integer _sampleItr_1;
+initial equation
+ _clock_3_start_time = time;
+ pre(_clock_2_tick) = false;
+ _sampleItr_1 = if time < _clock_3_start_time then 0 else ceil((time - _clock_3_start_time) / 0.1);
+ pre(x) = 0.0;
+ pre(y) = 0;
+equation
+ x = if _clock_2_tick and not pre(_clock_2_tick) then pre(_clock_1_arg) else pre(x);
+ y = if _clock_2_tick and not pre(_clock_2_tick) then x + pre(y) else pre(y);
+ _clock_1_arg = time;
+ _clock_2_tick = not initial() and time >= _clock_3_start_time + pre(_sampleItr_1) * 0.1;
+ _sampleItr_1 = if _clock_2_tick and not pre(_clock_2_tick) then pre(_sampleItr_1) + 1 else pre(_sampleItr_1);
+ assert(time < _clock_3_start_time + (pre(_sampleItr_1) + 1) * 0.1, \"Too long time steps relative to sample interval.\");
+end ClockedTests.Events.NoClock2;
+")})));
+end NoClock2;
+
+
+model InferredClock1
+    Integer n(start=0);
+    Real y;
+equation
+    when Clock(0) then
+        n = previous(n) + 1;
+    end when;
+    y = subSample(n, 2) + sample(time, Clock(1, 2));
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Events_InferredClock1",
+        description="Clock(0) is an inferred clock",
+        flatModel="
+fclass ClockedTests.Events.InferredClock1
+ discrete Integer n(start = 0,fixed = true);
+ discrete Real y(fixed = true);
+ Real _clock_2_arg;
+ discrete Boolean _clock_3_tick;
+ initial parameter Real _clock_4_start_time(fixed = false);
+ discrete Integer _clock_5_count(start = -1,fixed = true);
+ discrete Boolean _clock_6_tick;
+ discrete Integer _sampleItr_1;
+initial equation
+ _clock_4_start_time = time;
+ pre(_clock_3_tick) = false;
+ _sampleItr_1 = if time < _clock_4_start_time then 0 else ceil((time - _clock_4_start_time) / 0.25);
+ pre(n) = 0;
+ pre(y) = 0.0;
+ pre(_clock_5_count) = -1;
+ pre(_clock_6_tick) = false;
+equation
+ _clock_5_count = if _clock_3_tick and not pre(_clock_3_tick) then if pre(_clock_5_count) + 1 >= 2 then 0 else pre(_clock_5_count) + 1 else pre(_clock_5_count);
+ _clock_6_tick = _clock_3_tick and _clock_5_count == 0;
+ n = if _clock_3_tick and not pre(_clock_3_tick) then pre(n) + 1 else pre(n);
+ y = if _clock_6_tick and not pre(_clock_6_tick) then n + pre(_clock_2_arg) else pre(y);
+ _clock_2_arg = time;
+ _clock_3_tick = not initial() and time >= _clock_4_start_time + pre(_sampleItr_1) * 0.25;
+ _sampleItr_1 = if _clock_3_tick and not pre(_clock_3_tick) then pre(_sampleItr_1) + 1 else pre(_sampleItr_1);
+ assert(time < _clock_4_start_time + (pre(_sampleItr_1) + 1) * 0.25, \"Too long time steps relative to sample interval.\");
+end ClockedTests.Events.InferredClock1;
+")})));
+end InferredClock1;
+
+
+model VariableInterval2
+    Integer n(start=1);
+    Real dt;
+    Clock c = Clock(n, 10);
+equation
+    when c then
+        n = previous(n) + 1;
+    end when;
+    when shiftSample(superSample(c, 2), 1) then
+        dt = interval();
+    end when;
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Events_VariableInterval2",
+        description="A clock that is faster than one with a variable interval",
+        flatModel="
+fclass ClockedTests.Events.VariableInterval2
+ discrete Integer n(start = 1,fixed = true);
+ discrete Real dt(fixed = true);
+ discrete Boolean _clock_3_tick;
+ discrete Real _clock_4_next;
+ discrete Integer _clock_5_count(start = -1,fixed = true);
+ discrete Boolean _clock_6_tick;
+ discrete Integer _clock_7_count(start = -2,fixed = true);
+ discrete Boolean _clock_8_tick;
+ discrete Real _clock_9_last(start = 0.0,fixed = true);
+ discrete Boolean _clock_10_started(start = false,fixed = true);
+initial equation
+ pre(_clock_4_next) = time;
+ pre(n) = 1;
+ pre(dt) = 0.0;
+ pre(_clock_5_count) = -1;
+ pre(_clock_7_count) = -2;
+ pre(_clock_9_last) = 0.0;
+ pre(_clock_10_started) = false;
+ pre(_clock_3_tick) = false;
+ pre(_clock_6_tick) = false;
+ pre(_clock_8_tick) = false;
+equation
+ _clock_4_next = if _clock_3_tick and not pre(_clock_3_tick) then time + 0.5 * (n / 10) else pre(_clock_4_next);
+ _clock_3_tick = not initial() and time >= pre(_clock_4_next);
+ _clock_5_count = if _clock_3_tick and not pre(_clock_3_tick) then if pre(_clock_5_count) + 1 >= 2 then 0 else pre(_clock_5_count) + 1 else pre(_clock_5_count);
+ _clock_6_tick = _clock_3_tick and _clock_5_count == 0;
+ _clock_7_count = if _clock_3_tick and not pre(_clock_3_tick) then if pre(_clock_7_count) + 1 >= 1 then 0 else pre(_clock_7_count) + 1 else pre(_clock_7_count);
+ _clock_8_tick = _clock_3_tick and _clock_7_count == 0;
+ _clock_9_last = if _clock_8_tick and not pre(_clock_8_tick) then time else pre(_clock_9_last);
+ _clock_10_started = if _clock_8_tick and not pre(_clock_8_tick) then true else pre(_clock_10_started);
+ dt = if _clock_8_tick and not pre(_clock_8_tick) then if not pre(_clock_10_started) then 0.5 * (pre(n) / 10) else time - pre(_clock_9_last) else pre(dt);
+ n = if _clock_6_tick and not pre(_clock_6_tick) then pre(n) + 1 else pre(n);
+end ClockedTests.Events.VariableInterval2;
+")})));
+end VariableInterval2;
+
+
+model IfClock1
+    parameter Integer f = 2;
+    Clock c = if f > 0 then Clock(f, 10) else Clock(1, 7);
+    Real x;
+equation
+    x = sample(time, c);
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Events_IfClock1",
+        description="A clock that is selected with a parameter",
+        flatModel="
+fclass ClockedTests.Events.IfClock1
+ structural parameter Integer f = 2 /* 2 */;
+ discrete Real x(fixed = true);
+ Real _clock_1_arg;
+ discrete Boolean _clock_2_tick;
+ initial parameter Real _clock_3_start_time(fixed = false);
+ discrete Integer _sampleItr_1;
+initial equation
+ _clock_3_start_time = time;
+ pre(_clock_2_tick) = false;
+ _sampleItr_1 = if time < _clock_3_start_time then 0 else ceil((time - _clock_3_start_time) / 0.2);
+ pre(x) = 0.0;
+equation
+ x = if _clock_2_tick and not pre(_clock_2_tick) then pre(_clock_1_arg) else pre(x);
+ _clock_1_arg = time;
+ _clock_2_tick = not initial() and time >= _clock_3_start_time + pre(_sampleItr_1) * 0.2;
+ _sampleItr_1 = if _clock_2_tick and not pre(_clock_2_tick) then pre(_sampleItr_1) + 1 else pre(_sampleItr_1);
+ assert(time < _clock_3_start_time + (pre(_sampleItr_1) + 1) * 0.2, \"Too long time steps relative to sample interval.\");
+end ClockedTests.Events.IfClock1;
+")})));
+end IfClock1;
+
+
+model Record1
+    record R
+        Real a;
+        Integer b;
+    end R;
+    R r(a(start=7), b(start=3));
+    R p;
+    R h;
+equation
+    when Clock(1, 10) then
+        r = R(sample(time), 4);
+        p = previous(r);
+    end when;
+    h = hold(r);
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Events_Record1",
+        description="Clocked operators with record arguments",
+        flatModel="
+fclass ClockedTests.Events.Record1
+ discrete Real r.a(start = 7,fixed = true);
+ discrete Integer r.b(start = 3,fixed = true);
+ discrete Real p.a(fixed = true);
+ discrete Integer p.b(fixed = true);
+ Real h.a;
+ Real _clock_2_arg;
+ discrete Boolean _clock_3_tick;
+ initial parameter Real _clock_4_start_time(fixed = false);
+ discrete Integer _sampleItr_1;
+initial equation
+ _clock_4_start_time = time;
+ pre(_clock_3_tick) = false;
+ _sampleItr_1 = if time < _clock_4_start_time then 0 else ceil((time - _clock_4_start_time) / 0.1);
+ pre(r.a) = 7;
+ pre(r.b) = 3;
+ pre(p.a) = 0.0;
+ pre(p.b) = 0;
+equation
+ p.b = if _clock_3_tick and not pre(_clock_3_tick) then pre(r.b) else pre(p.b);
+ r.a = if _clock_3_tick and not pre(_clock_3_tick) then pre(_clock_2_arg) else pre(r.a);
+ r.b = if _clock_3_tick and not pre(_clock_3_tick) then 4 else pre(r.b);
+ p.a = if _clock_3_tick and not pre(_clock_3_tick) then pre(r.a) else pre(p.a);
+ h.a = r.a;
+ _clock_2_arg = time;
+ _clock_3_tick = not initial() and time >= _clock_4_start_time + pre(_sampleItr_1) * 0.1;
+ _sampleItr_1 = if _clock_3_tick and not pre(_clock_3_tick) then pre(_sampleItr_1) + 1 else pre(_sampleItr_1);
+ assert(time < _clock_4_start_time + (pre(_sampleItr_1) + 1) * 0.1, \"Too long time steps relative to sample interval.\");
+end ClockedTests.Events.Record1;
+")})));
+end Record1;
+
+
+model InitialEquation1
+    parameter Real k = 2;
+    Real x(start=3);
+    Real y;
+initial equation
+    y = hold(x) + previous(k);
+equation
+    when Clock(1, 10) then
+        x = previous(x) + 1;
+    end when;
+    der(y) = 1;
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Events_InitialEquation1",
+        description="Clocked operators in initial equations",
+        flatModel="
+fclass ClockedTests.Events.InitialEquation1
+ parameter Real k = 2 /* 2 */;
+ discrete Real x(start = 3,fixed = true);
+ Real y;
+ discrete Boolean _clock_2_tick;
+ initial parameter Real _clock_3_start_time(fixed = false);
+ discrete Integer _sampleItr_1;
+initial equation
+ y = x + k;
+ _clock_3_start_time = time;
+ pre(_clock_2_tick) = false;
+ _sampleItr_1 = if time < _clock_3_start_time then 0 else ceil((time - _clock_3_start_time) / 0.1);
+ pre(x) = 3;
+equation
+ x = if _clock_2_tick and not pre(_clock_2_tick) then pre(x) + 1 else pre(x);
+ der(y) = 1;
+ _clock_2_tick = not initial() and time >= _clock_3_start_time + pre(_sampleItr_1) * 0.1;
+ _sampleItr_1 = if _clock_2_tick and not pre(_clock_2_tick) then pre(_sampleItr_1) + 1 else pre(_sampleItr_1);
+ assert(time < _clock_3_start_time + (pre(_sampleItr_1) + 1) * 0.1, \"Too long time steps relative to sample interval.\");
+end ClockedTests.Events.InitialEquation1;
+")})));
+end InitialEquation1;
+
+
 end Events;
 
 package SolverMethods
@@ -1196,7 +1503,7 @@ end NotDivisible1;
 
 
 model IntervalNotPositive1
-    Real x = sample(time, Clock(0, 10));
+    Real x = sample(time, Clock(-1, 10));
 
 annotation(__JModelica(UnitTesting(tests={
     ErrorTestCase(
@@ -1206,7 +1513,7 @@ annotation(__JModelica(UnitTesting(tests={
 
 
 Error at line 2, column 27, in file '...', CLOCK_INTERVAL_NOT_POSITIVE:
-  The interval of a clock must be positive: Clock(0, 10)
+  The interval of a clock must be positive: Clock(-1, 10)
 ")})));
 end IntervalNotPositive1;
 
@@ -1249,7 +1556,7 @@ annotation(__JModelica(UnitTesting(tests={
 
 
 Error at line 4, column 10, in file '...', CLOCKED_PARTITION_NO_SOLVER_METHOD:
-  The clocked partition that contains x has continuous-time equations, but no solver method. Use Clock(c, solverMethod=...) to give it one
+  The clocked partition that contains x is a continuous-time one because of der(x), but has no solver method. Use Clock(c, solverMethod=...) to give it one, or sample() for values from outside the partition
 ")})));
 end NoSolverMethod1;
 
@@ -1262,14 +1569,14 @@ equation
     end when;
 
 annotation(__JModelica(UnitTesting(tests={
-    ComplianceErrorTestCase(
+    WarningTestCase(
         name="Errors_UnknownSolverMethod1",
         description="Unknown solver method",
         errorMessage="
 
 
-Compliance error at line 4, column 10, in file '...', UNKNOWN_SOLVER_METHOD:
-  The solver method \"Magic\" is not supported in clocked partitions, use [ExplicitEuler, ExplicitMidPoint2, ExplicitRungeKutta4, ImplicitEuler, ImplicitTrapezoid]
+Warning at line 4, column 10, in file '...', UNKNOWN_SOLVER_METHOD:
+  The solver method \"Magic\" is not supported in clocked partitions, using \"ImplicitTrapezoid\" for the partition that contains x. The supported methods are [ExplicitEuler, ExplicitMidPoint2, ExplicitRungeKutta4, ImplicitEuler, ImplicitTrapezoid]
 ")})));
 end UnknownSolverMethod1;
 
@@ -1332,10 +1639,53 @@ annotation(__JModelica(UnitTesting(tests={
         errorMessage="
 
 
-Warning at line 4, column 10, in file '...', EXTERNAL_SOLVER_METHOD:
-  The solver method \"External\" is not supported in clocked partitions, using \"ImplicitTrapezoid\" for the partition that contains x
+Warning at line 4, column 10, in file '...', UNKNOWN_SOLVER_METHOD:
+  The solver method \"External\" is not supported in clocked partitions, using \"ImplicitTrapezoid\" for the partition that contains x. The supported methods are [ExplicitEuler, ExplicitMidPoint2, ExplicitRungeKutta4, ImplicitEuler, ImplicitTrapezoid]
 ")})));
 end ExternalSolverMethod1;
+
+
+model NoSolverMethod2
+    Real x;
+    Real y;
+equation
+    x = 10 * time;
+    y = hold(x);
+
+annotation(__JModelica(UnitTesting(tests={
+    ErrorTestCase(
+        name="Errors_NoSolverMethod2",
+        description="The variable time is a continuous-time one",
+        errorMessage="
+
+
+Error at line 6, column 9, in file '...', CLOCKED_PARTITION_NO_SOLVER_METHOD:
+  The clocked partition that contains x is a continuous-time one because of time, but has no solver method. Use Clock(c, solverMethod=...) to give it one, or sample() for values from outside the partition
+
+Warning at line 6, column 9, in file '...', CLOCK_NOT_INFERRED:
+  Could not infer a clock for the partition that contains x, using Clock(1.0)
+")})));
+end NoSolverMethod2;
+
+
+model Unsupported1
+    Real x;
+equation
+    when Clock(Clock(1, 10), solverMethod="ExplicitEuler") then
+        x = delay(sample(time), 0.5);
+    end when;
+
+annotation(__JModelica(UnitTesting(tests={
+    ComplianceErrorTestCase(
+        name="Errors_Unsupported1",
+        description="Operators that are not supported in clocked partitions",
+        errorMessage="
+
+
+Compliance error at line 5, column 9, in file '...', UNSUPPORTED_IN_CLOCKED_PARTITION:
+  Operators that need the time between the ticks, such as delay(sample(time), 0.5), are not supported in clocked partitions
+")})));
+end Unsupported1;
 
 
 end Errors;

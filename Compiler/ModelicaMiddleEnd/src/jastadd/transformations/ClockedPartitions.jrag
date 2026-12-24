@@ -112,17 +112,15 @@ aspect ClockedPartitions {
                     + "and the following equations could not be matched to any variable: %s");
     public static final SimpleProblemProducer ASTNode.CLOCKED_PARTITION_NO_SOLVER_METHOD =
             new SimpleErrorProducer("CLOCKED_PARTITION_NO_SOLVER_METHOD", ProblemKind.SEMANTIC,
-                    "The clocked partition that contains %s has continuous-time equations, but no solver method. "
-                    + "Use Clock(c, solverMethod=...) to give it one");
+                    "The clocked partition that contains %s is a continuous-time one because of %s, but has no solver method. "
+                    + "Use Clock(c, solverMethod=...) to give it one, or sample() for values from outside the partition");
     public static final SimpleProblemProducer ASTNode.CLOCKED_PARTITION_SEVERAL_SOLVER_METHODS =
             new SimpleErrorProducer("CLOCKED_PARTITION_SEVERAL_SOLVER_METHODS", ProblemKind.SEMANTIC,
                     "The clocked partition that contains %s has more than one solver method: %s");
     public static final SimpleProblemProducer ASTNode.UNKNOWN_SOLVER_METHOD =
-            new SimpleErrorProducer("UNKNOWN_SOLVER_METHOD", ProblemKind.COMPLIANCE,
-                    "The solver method \"%s\" is not supported in clocked partitions, use %s");
-    public static final SimpleProblemProducer ASTNode.EXTERNAL_SOLVER_METHOD =
-            new SimpleWarningProducer("EXTERNAL_SOLVER_METHOD", ProblemKind.SEMANTIC,
-                    "The solver method \"External\" is not supported in clocked partitions, using \"%s\" for the partition that contains %s");
+            new SimpleWarningProducer("UNKNOWN_SOLVER_METHOD", ProblemKind.SEMANTIC,
+                    "The solver method \"%s\" is not supported in clocked partitions, using \"%s\" for the partition that contains %s. "
+                    + "The supported methods are %s");
     public static final SimpleProblemProducer ASTNode.UNSUPPORTED_IN_CLOCKED_PARTITION =
             new SimpleErrorProducer("UNSUPPORTED_IN_CLOCKED_PARTITION", ProblemKind.COMPLIANCE,
                     "%s are not supported in clocked partitions");
@@ -226,7 +224,7 @@ aspect ClockedPartitions {
 
         private static final String[] SOLVER_METHODS = { "ExplicitEuler", "ExplicitMidPoint2", "ExplicitRungeKutta4",
                 "ImplicitEuler", "ImplicitTrapezoid" };
-        private static final String EXTERNAL_REPLACEMENT = "ImplicitTrapezoid";
+        private static final String DEFAULT_SOLVER_METHOD = "ImplicitTrapezoid";
 
         /** Where the ticks of a clock come from. */
         private static final int RATIONAL = 0;
@@ -264,6 +262,7 @@ aspect ClockedPartitions {
             FExp clockedBy;
             FExp unclockedBy;
             boolean continuous;
+            String continuousBy;
             ArrayList<FAbstractEquation> initialEquations = new ArrayList<FAbstractEquation>();
 
             // Results of the inference, relative to the base clock
@@ -612,6 +611,7 @@ aspect ClockedPartitions {
                     rep.relations.addAll(p.relations);
                     rep.methods.addAll(p.methods);
                     rep.continuous |= p.continuous;
+                    rep.continuousBy = rep.continuousBy == null ? p.continuousBy : rep.continuousBy;
                     markClocked(rep, p.clockedBy);
                     markUnclocked(rep, p.unclockedBy);
                 }
@@ -639,17 +639,52 @@ aspect ClockedPartitions {
                 visitClocked((FClockedExp) node, p);
                 return;
             }
+            if (node instanceof FIfExp && typeOf((FExp) node).isClock()) {
+                union(p, clockNode((FExp) node));
+                return;
+            }
             if (node instanceof FAccessExp) {
                 Partition v = varNode((FAccessExp) node);
                 if (v != null) {
                     union(p, v);
-                    if (node instanceof FAbstractDerExp) {
-                        p.continuous = true;
-                    }
+                }
+            }
+            if (isContinuousOperator(node)) {
+                p.continuous = true;
+                if (p.continuousBy == null) {
+                    p.continuousBy = node.toString();
                 }
             }
             for (int i = 0; i < node.getNumChild(); i++) {
                 visit(node.getChild(i), p);
+            }
+        }
+
+        /** 
+         * Does this make a clocked partition a discretized one, that needs a solver method? The variable time does, since 
+         * its derivative is one.
+         */
+        private boolean isContinuousOperator(ASTNode node) {
+            if (node instanceof FAbstractDerExp || node instanceof FPreExp) {
+                return varNode((FAccessExp) node) != null;
+            }
+            return node instanceof FTimeExp || node instanceof FEdgeExp || node instanceof FChangeExp
+                    || node instanceof FSimulationStateBuiltIn || isUnsupported(node);
+        }
+
+        /** The operators that have to be evaluated continuously. */
+        private static boolean isUnsupported(ASTNode node) {
+            return node instanceof FSampleExp || node instanceof FDelayExp || node instanceof FSpatialDistExp;
+        }
+
+        private void checkSupported(ASTNode node) {
+            if (isUnsupported(node)) {
+                ASTNode.UNSUPPORTED_IN_CLOCKED_PARTITION.invoke(node, "Operators that need the time between the ticks, such as " + original(node.toString()) + ",");
+                fail();
+                return;
+            }
+            for (int i = 0; i < node.getNumChild(); i++) {
+                checkSupported(node.getChild(i));
             }
         }
 
@@ -690,7 +725,10 @@ aspect ClockedPartitions {
         /** The node of an expression of type Clock. */
         private Partition clockNode(FExp exp) {
             Partition p;
-            if (exp instanceof FAccessExp) {
+            if (exp instanceof FIfExp) {
+                FIfExp choice = (FIfExp) exp;
+                return clockNode(evaluate("if", choice.getIfExp()).booleanValue() ? choice.getThenExp() : choice.getElseExp());
+            } else if (exp instanceof FAccessExp) {
                 p = varNode(exp);
                 if (p == null) {
                     p = newNode();
@@ -703,10 +741,6 @@ aspect ClockedPartitions {
                     addRelation((FSubClockExp) exp, clockNode(((FSubClockExp) exp).getFExp()), p);
                 } else if (exp instanceof FClockConstructor) {
                     addSource((FClockConstructor) exp, p);
-                } else if (exp instanceof FIfExp) {
-                    // Only possible if the test is a parameter, since clocks have no values
-                    ASTNode.UNSUPPORTED_IN_CLOCKED_PARTITION.invoke(exp, "If expressions with clocks");
-                    fail();
                 }
             }
             return p;
@@ -741,7 +775,10 @@ aspect ClockedPartitions {
                 s.kind = RATIONAL;
                 int resolution = s.second == null ? 1 : evaluate(exp, s.second).intValue();
                 int counter    = evaluate(exp, first).intValue();
-                if (failed || counter <= 0 || resolution <= 0) {
+                if (counter == 0) {
+                    return;  // To be inferred
+                }
+                if (failed || counter < 0 || resolution <= 0) {
                     if (!failed) {
                         ASTNode.CLOCK_INTERVAL_NOT_POSITIVE.invoke(exp, exp);
                     }
@@ -760,7 +797,7 @@ aspect ClockedPartitions {
             p.sources.add(s);
         }
 
-        private CValue evaluate(FClockedExp exp, FExp arg) {
+        private CValue evaluate(Object exp, FExp arg) {
             try {
                 CValue val = arg.ceval();
                 if (!val.isUnknown()) {
@@ -768,9 +805,10 @@ aspect ClockedPartitions {
                 }
             } catch (ConstantEvaluationException e) {
             }
-            ASTNode.CLOCK_ARGUMENT_NOT_EVALUATED.invoke(exp, arg, exp);
+            ASTNode.CLOCK_ARGUMENT_NOT_EVALUATED.invoke(arg, arg, exp);
             fail();
-            return arg.type().isString() ? (CValue) new CValueString("") : new CValueInteger(1);
+            return arg.type().isString() ? (CValue) new CValueString("") : 
+                    arg.type().isBoolean() ? new CValueBoolean(true) : new CValueInteger(1);
         }
 
         private Relation newRelation(FClockedExp exp, Partition from, Partition to) {
@@ -1012,7 +1050,24 @@ aspect ClockedPartitions {
                 free.ratio = ClockRational.ONE;
                 changed = true;
             }
-            return changed;
+            return changed || inferNoClock(clocked);
+        }
+
+        /**
+         * The operator noClock() says nothing about the relation between two clocks, but both are in the same base partition. 
+         * So if nothing else decides one of them, they are the same.
+         */
+        private boolean inferNoClock(ArrayList<Partition> clocked) {
+            for (Partition p : clocked) {
+                for (Relation r : p.relations) {
+                    if (!r.related && r.from.base != r.to.base && (r.from.base.source == null || r.to.base.source == null)) {
+                        r.related = true;
+                        r.ratio   = ClockRational.ONE;
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         /**
@@ -1030,9 +1085,16 @@ aspect ClockedPartitions {
                 base.source = new Source();
                 base.source.kind = RATIONAL;
                 base.source.interval = ClockRational.ONE;
-                ClockRational shift = first.shift;
+                ClockRational shift   = first.shift;
+                ClockRational fastest = first.ratio;
                 for (Partition p : base.partitions) {
-                    p.shift = p.shift.sub(shift);
+                    if (p.ratio.compareTo(fastest) < 0) {
+                        fastest = p.ratio;
+                    }
+                }
+                for (Partition p : base.partitions) {
+                    p.shift = p.shift.sub(shift).div(fastest);
+                    p.ratio = p.ratio.div(fastest);
                 }
             } else if (first.shift.sign() < 0) {
                 ASTNode.CLOCK_STARTS_TOO_EARLY.invoke(first.location(), first.description());
@@ -1045,6 +1107,13 @@ aspect ClockedPartitions {
                 base.grid  = first.ratio;
                 for (Partition p : base.partitions) {
                     base.grid = base.grid.gcd(p.ratio).gcd(p.shift.sub(base.start));
+                }
+            } else if (base.source.kind == VARIABLE) {
+                // The source has to tick from the start, since it computes the intervals
+                base.start = ClockRational.ZERO;
+                base.grid  = ClockRational.ONE;
+                for (Partition p : base.partitions) {
+                    base.grid = base.grid.gcd(p.ratio).gcd(p.shift);
                 }
             } else {
                 base.start = ClockRational.ZERO;
@@ -1076,26 +1145,24 @@ aspect ClockedPartitions {
                 if (q.methods.isEmpty()) {
                     for (Relation r : q.relations) {
                         Partition next = r.from == q ? r.to : r.from;
-                        if (r.related && !todo.contains(next)) {
+                        if (!todo.contains(next)) {
                             todo.add(next);
                         }
                     }
                 }
             }
             if (methods.isEmpty()) {
-                ASTNode.CLOCKED_PARTITION_NO_SOLVER_METHOD.invoke(p.location(), p.description());
+                ASTNode.CLOCKED_PARTITION_NO_SOLVER_METHOD.invoke(p.location(), p.description(), p.continuousBy);
                 fail();
             } else if (methods.size() > 1) {
                 ASTNode.CLOCKED_PARTITION_SEVERAL_SOLVER_METHODS.invoke(p.location(), p.description(), methods);
                 fail();
             } else {
                 p.method = methods.iterator().next();
-                if (p.method.equals("External")) {
-                    ASTNode.EXTERNAL_SOLVER_METHOD.invoke(p.location(), EXTERNAL_REPLACEMENT, p.description());
-                    p.method = EXTERNAL_REPLACEMENT;
-                } else if (!Arrays.asList(SOLVER_METHODS).contains(p.method)) {
-                    ASTNode.UNKNOWN_SOLVER_METHOD.invoke(p.location(), p.method, Arrays.toString(SOLVER_METHODS));
-                    fail();
+                if (!Arrays.asList(SOLVER_METHODS).contains(p.method)) {
+                    ASTNode.UNKNOWN_SOLVER_METHOD.invoke(p.location(), p.method, DEFAULT_SOLVER_METHOD, p.description(), 
+                            Arrays.toString(SOLVER_METHODS));
+                    p.method = DEFAULT_SOLVER_METHOD;
                 }
             }
         }
@@ -1153,9 +1220,9 @@ aspect ClockedPartitions {
             }
             for (FAbstractEquation eqn : fclass.getFInitialEquations()) {
                 Set<String> used = new HashSet<String>();
-                collectVariables(eqn, used, true);
-                used.retainAll(clocked.keySet());
+                collectClocked(eqn, used, clocked.keySet());
                 if (used.isEmpty()) {
+                    replaceClockedExps(eqn, null);
                     initialEquations.add(eqn);
                     continue;
                 }
@@ -1185,11 +1252,28 @@ aspect ClockedPartitions {
         }
 
         /**
+         * Collect everything in an initial equation that only has a value at the ticks of a clock.
+         */
+        private void collectClocked(ASTNode node, Set<String> used, Set<String> clocked) {
+            if (node instanceof FHoldExp || node instanceof FPreviousExp && varNode(((FPreviousExp) node).getFExp()) == null) {
+                return;
+            } else if (node instanceof FAccessExp && clocked.contains(((FAccessExp) node).getFAccess().name())) {
+                used.add(((FAccessExp) node).getFAccess().name());
+            } else if (node instanceof FClockedExp && !(node instanceof FPreviousExp)) {
+                used.add(node.toString());
+            }
+            for (int i = 0; i < node.getNumChild(); i++) {
+                collectClocked(node.getChild(i), used, clocked);
+            }
+        }
+
+        /**
          * Remove the equations for clocks, and rewrite if equations.
          */
         private void prepareEquations(Partition p) {
             ArrayList<FAbstractEquation> eqns = new ArrayList<FAbstractEquation>();
             for (FAbstractEquation eqn : p.equations) {
+                checkSupported(eqn);
                 preventEvents(eqn);
                 if (eqn instanceof FEquation) {
                     if (!typeOf(((FEquation) eqn).getLeft()).isClock()) {
@@ -1275,6 +1359,9 @@ aspect ClockedPartitions {
                 if (s.second != null) {
                     interval = new FDivExp(interval, s.second.fullCopy());
                 }
+                if (!base.grid.isOne()) {
+                    interval = new FMulExp(real(base.grid), interval);
+                }
                 addWhen(base.tick, new FEquation(next.createAccessExp(), new FAddExp(new FTimeExp(), interval)));
             } else {
                 FExp offset = startTime();
@@ -1351,6 +1438,9 @@ aspect ClockedPartitions {
                 first = new FPreExp(((FAccessExp) s.exp).getFAccess().fullCopy());
                 if (s.second != null) {
                     first = new FDivExp(first, s.second.fullCopy());
+                }
+                if (!p.ratio.isOne()) {
+                    first = new FMulExp(real(p.ratio), first);
                 }
             }
             return new FIfExp(firstTick(p), first, new FSubExp(new FTimeExp(), p.lastTick.createFPreExp()));

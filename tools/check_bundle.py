@@ -73,6 +73,9 @@ CASES = [
     Case("BundleTests.NonlinearStates", "cs", "2.0", 1.0, {"error": (0.0, 1e-4)},
          parameters={"_nle_solver_use_last_integrator_step": 0},
          same_with=[{"_cs_threads": 1}, {"_cs_threads": 2}, {"_cs_threads": 4}]),
+    # The expected values are from a simulation with _cs_rel_tol = 1e-12.
+    Case("BundleTests.Diodes", "cs", "2.0", 5e-3, {"u[1]": (3.124429, 1e-3), "u[4]": (4.644528, 1e-3)},
+         same_with=[{"_cs_threads": 1}, {"_cs_threads": 2}, {"_cs_threads": 4}]),
     # For the Jacobian, each x has to be made smaller, because the model fails if it is larger.
     Case("BundleTests.LimitedStates", "cs", "2.0", 1.0, {"x[1]": (1.0, 1e-6), "z": (1.0, 1e-5)}),
     Case("BundleTests.LimitedStates", "cs", "2.0", 1.0, {"x[1]": (1.0, 1e-6), "z": (1.0, 1e-5)},

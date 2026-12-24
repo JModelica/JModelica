@@ -150,6 +150,17 @@ package BundleTests
       y = 1 / u + u ^ 2 - x ^ 2;
     end when;
   end MergedLoop;
+  model LimitedStates "The states x stay at 1. The derivatives are not a number for more than 1"
+    parameter Integer n = 9;
+    Real x[n](each start = 1, each fixed = true);
+    Real z(start = 2, fixed = true);
+    Real s = sum(x) / n;
+  equation
+    for i in 1:n loop
+      der(x[i]) = 0.1 * (s - 1) + i * (1 - x[i]) + (1 - x[i]) ^ 1.5;
+    end for;
+    der(z) = 50 * (s - z);
+  end LimitedStates;
   model Table "ModelicaStandardTables. Linear interpolation of t^2 between 0, 1 and 2"
     Modelica.Blocks.Sources.CombiTimeTable table(table = [0, 0; 1, 1; 2, 4]);
     output Real y;

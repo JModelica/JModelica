@@ -24,6 +24,7 @@
 #include "jmi_dynamic_state.h"
 #include "jmi_linear_solver.h"
 #include "jmi_log.h"
+#include "jmi_math.h"
 #include "jmi_me.h"
 #include "jmi_util.h"
 
@@ -146,6 +147,8 @@ static int update_copy(copy_t* copy) {
         jmi_block_solver_copy_saved_state(jmi->dae_block_residuals[i]->block_solver,
                                           original->dae_block_residuals[i]->block_solver);
     }
+    /* Where to go back to if an evaluation fails. */
+    memcpy(jmi_get_z_last(jmi), *jmi->z, jmi->n_z * sizeof(jmi_real_t));
     copy->has_message = 0;
     return 0;
 }
@@ -176,20 +179,26 @@ static int prepare(void* data, int n) {
     return n;
 }
 
+/* What fails here is evaluated again with the original, so this has to find each failure that jmi_get_derivatives
+ * finds, also derivatives that are not finite. But it does not need the second attempt that is made there. */
 static int evaluate(void* data, int i, const jmi_real_t* states, jmi_real_t* derivatives) {
     copies_t* copies = (copies_t*)data;
     copy_t* copy = &copies->copies[i];
     jmi_t* jmi = copy->jmi;
-    int ret;
+    jmi_int_t index_of_nan;
+    int failed;
 
     memcpy(jmi_get_real_x(jmi), states, jmi->n_real_x * sizeof(jmi_real_t));
-    ret = jmi_ode_derivatives(jmi);
-    if (ret == 0) memcpy(derivatives, jmi_get_real_dx(jmi), jmi->n_real_x * sizeof(jmi_real_t));
-    if (copy->has_message) {
-        copy->has_message = 0;
+    failed = jmi_ode_derivatives(jmi) != 0 || copy->has_message ||
+        jmi_check_nan(jmi, jmi_get_real_dx(jmi), jmi->n_real_x, &index_of_nan) != 0;
+    copy->has_message = 0;
+    if (failed) {
+        /* The next evaluation must not start from what this one left. */
+        memcpy(*jmi->z, jmi_get_z_last(jmi), jmi->n_z * sizeof(jmi_real_t));
         return -1;
     }
-    return ret;
+    memcpy(derivatives, jmi_get_real_dx(jmi), jmi->n_real_x * sizeof(jmi_real_t));
+    return 0;
 }
 
 void jmi_copies_attach(jmi_ode_problem_t* problem, jmi_t* jmi, int n_threads) {

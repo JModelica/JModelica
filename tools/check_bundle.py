@@ -71,7 +71,7 @@ CASES = [
     Case("BundleTests.LimitedStates", "cs", "2.0", 1.0, {"x[1]": (1.0, 1e-6), "z": (1.0, 1e-5)}),
     Case("BundleTests.LimitedStates", "cs", "2.0", 1.0, {"x[1]": (1.0, 1e-6), "z": (1.0, 1e-5)},
          parameters={"_cs_threads": 4}),
-    Case("BundleTests.DynamicStates", "cs", "2.0", 2.0,{"x": (0.765391, 1e-3), "y": (-0.643565, 1e-3)}),
+    Case("BundleTests.DynamicStates", "cs", "2.0", 2.0, {"x": (0.765391, 1e-3), "y": (-0.643565, 1e-3)}),
     Case("BundleTests.Bounce", "cs", "2.0", 1.0,
          {"firstImpact": (math.sqrt(2 / 9.81), 1e-4)}),
     # An event at h < 0 is at h = -0.1 with these tolerances for events. FMPy sets parameters

@@ -3468,7 +3468,14 @@ aspect AutomaticTearing {
                     if (tearBlock != null && tearBlock.isSolvable()) {
                         eb.addSolvedBlock(tearBlock);
                     } else {
-                        tearInner(producer, stepUtil, g, eb);
+                        // The block can have been merged from several strongly connected ones, for
+                        // example because of a pre() variable, and only those need iteration variables.
+                        Collection<SCCBlock<SolvingEq, SolvingVar>> innerBlocks = g.tarjan(false);
+                        if (innerBlocks.size() == 1) {
+                            tearInner(producer, stepUtil, g, eb);
+                        } else {
+                            tearBlocks(producer, stepUtil, inEquationOrder(innerBlocks, g), isInitial, eb);
+                        }
                     }
                 } else {
                     // Else: Start out by trying to insert residuals that contain
@@ -3593,6 +3600,26 @@ aspect AutomaticTearing {
                 }
             }
             
+            /** 
+             * The same blocks, each with its equations in the order that they have in the graph. The order 
+             * decides which one of several equally good iteration variables is used.
+             */
+            private static Collection<SCCBlock<SolvingEq, SolvingVar>> inEquationOrder(
+                    Collection<SCCBlock<SolvingEq, SolvingVar>> blocks, SolvingBiPGraph g) {
+                Collection<SCCBlock<SolvingEq, SolvingVar>> res = new ArrayList<SCCBlock<SolvingEq, SolvingVar>>();
+                Map<SolvingEq, SCCBlock<SolvingEq, SolvingVar>> blockOf = new HashMap<SolvingEq, SCCBlock<SolvingEq, SolvingVar>>();
+                for (SCCBlock<SolvingEq, SolvingVar> block : blocks) {
+                    SCCBlock<SolvingEq, SolvingVar> ordered = new SCCBlock<SolvingEq, SolvingVar>();
+                    res.add(ordered);
+                    for (SolvingEq e : block.getMembers()) {
+                        blockOf.put(e, ordered);
+                    }
+                }
+                for (SolvingEq e : g.getEquations()) {
+                    blockOf.get(e).addMember(e);
+                }
+                return res;
+            }
             private static void tearInner(BlockProducer producer, StepUtil stepUtil, SolvingBiPGraph g, TornEquationBlock eb){
                 SolvingVar bestIter = null;
                 for (SolvingEq e : g.getEquations()) {
@@ -3608,13 +3635,18 @@ aspect AutomaticTearing {
                 res.isRes(true);
                 stepUtil.getStepLogger().logVerbose("Automatic tearing pair, equation: %s, tearing with variable: %s", res.getEquation(), bestIter.getVariable().displayName());
                 eb.addUnsolvedBlock(EquationBlockFactory.createSimpleEquationBlock(res, bestIter, producer.getAutomaticTearingBlockProducer()));
-                Collection<SCCBlock<SolvingEq, SolvingVar>> blt = g.tarjan(false);
-                for (SCCBlock<SolvingEq, SolvingVar> block : blt) {
+                tearBlocks(producer, stepUtil, g.tarjan(false), g.isInitialSystem(), eb);
+            }
+
+            /** Solve the blocks that can be solved directly, and tear the others. */
+            private static void tearBlocks(BlockProducer producer, StepUtil stepUtil, 
+                    Collection<SCCBlock<SolvingEq, SolvingVar>> blocks, boolean isInitial, TornEquationBlock eb) {
+                for (SCCBlock<SolvingEq, SolvingVar> block : blocks) {
                     SimpleEquationBlock tearBlock = EquationBlockFactory.createSimpleEquationBlock(block, producer.getAutomaticTearingBlockProducer(), true);
                     if (tearBlock != null && tearBlock.isSolvable()) {
                         eb.addSolvedBlock(tearBlock);
                     } else {
-                        tearInner(producer, stepUtil, new SolvingBiPGraph(block.getMembers(), g.isInitialSystem()), eb);
+                        tearInner(producer, stepUtil, new SolvingBiPGraph(block.getMembers(), isInitial), eb);
                     }
                 }
             }

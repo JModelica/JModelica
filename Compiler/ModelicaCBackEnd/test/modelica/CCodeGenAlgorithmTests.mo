@@ -1945,8 +1945,7 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
     jmi_real_t** res = &residual;
     int ef = 0;
     JMI_DYNAMIC_INIT()
-    JMI_DEF(REA, tmp_1)
-    JMI_DEF(INT, tmp_2)
+    JMI_DEF(INT, tmp_1)
     if (evaluation_mode == JMI_BLOCK_VALUE_REFERENCE) {
         x[0] = 0;
     } else if (evaluation_mode == JMI_BLOCK_SOLVED_REAL_VALUE_REFERENCE) {
@@ -1967,20 +1966,17 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
         if ((evaluation_mode & JMI_BLOCK_EVALUATE_NON_REALS) == 0) {
             _x_1 = x[0];
         }
-        tmp_1 = _y_1_2;
-        tmp_2 = _t_0;
+        tmp_1 = _t_0;
         _y_1_2 = _x_1;
         _y_2_3 = _x_1;
         _y_3_4 = _x_1;
         _y_4_5 = _x_1;
         _y_5_6 = _x_1;
         _t_0 = 1;
-        JMI_SWAP(GEN, _y_1_2, tmp_1)
-        JMI_SWAP(GEN, _t_0, tmp_2)
+        JMI_SWAP(GEN, _t_0, tmp_1)
         if (evaluation_mode & JMI_BLOCK_EVALUATE_NON_REALS) {
-            _t_0 = (tmp_2);
+            _t_0 = (tmp_1);
         }
-        _y_1_2 = (tmp_1);
         if (evaluation_mode & JMI_BLOCK_EVALUATE) {
             (*res)[0] = _y_1_2 + _y_2_3 + _y_3_4 + (_y_4_5 + _y_5_6) + 1 - (_x_1);
         }
@@ -2350,8 +2346,7 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
     JMI_DYNAMIC_INIT()
     JMI_DEF_STR_STAT(tmp_1, 13)
     JMI_DEF_STR_DYNA(tmp_2)
-    JMI_DEF(REA, tmp_3)
-    JMI_DEF(STR, tmp_4)
+    JMI_DEF(STR, tmp_3)
     if (evaluation_mode == JMI_BLOCK_VALUE_REFERENCE) {
         x[0] = 1;
     } else if (evaluation_mode == JMI_BLOCK_SOLVED_REAL_VALUE_REFERENCE) {
@@ -2392,8 +2387,7 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
             }
             JMI_ASG(STR_Z, _s_w_s2_1, COND_EXP_EQ(LOG_EXP_AND(_temp_1_4, LOG_EXP_NOT(pre_temp_1_4)), JMI_TRUE, tmp_1, pre_s2_1))
         }
-        tmp_3 = _x_2;
-        JMI_ASG(STR, tmp_4, _s_w_s1_0)
+        JMI_ASG(STR, tmp_3, _s_w_s1_0)
         JMI_ASG(STR_Z, _s_w_s1_0, pre_s1_0)
         _x_2 = _time + _y_3;
         if (LOG_EXP_AND(_temp_2_5, LOG_EXP_NOT(pre_temp_2_5))) {
@@ -2402,12 +2396,10 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
             snprintf(JMI_STR_END(tmp_2), JMI_STR_LEFT(tmp_2), \"%s\", _s_w_s2_1);
             JMI_ASG(STR_Z, _s_w_s1_0, tmp_2)
         }
-        JMI_SWAP(GEN, _x_2, tmp_3)
-        JMI_SWAP(STR, _s_w_s1_0, tmp_4)
+        JMI_SWAP(STR, _s_w_s1_0, tmp_3)
         if (evaluation_mode & JMI_BLOCK_EVALUATE_NON_REALS) {
-            JMI_ASG(STR_Z, _s_w_s1_0, tmp_4)
+            JMI_ASG(STR_Z, _s_w_s1_0, tmp_3)
         }
-        _x_2 = (tmp_3);
         if (evaluation_mode & JMI_BLOCK_EVALUATE) {
             (*res)[0] = jmi_divide_equation(jmi, _x_2, 2, \"x / 2\") - (_y_3);
         }

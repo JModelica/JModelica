@@ -11,6 +11,7 @@ Unreleased
 *   [NEW] Import clauses with a list of names, such as import A.B.{C, D}.
 *   [FIXED] Runtime options that are set between fmi2SetupExperiment and fmi2EnterInitializationMode are no longer ignored. That includes the tolerances for events and for nonlinear systems.
 *   [CHANGE] The archives and wheels for macOS are built on Linux, with zig and flang instead of Apple's compiler and gfortran.
+*   [FIXED] An equation block that is only merged because of a pre() variable, for example in a when-equation, no longer iterates on variables that have an explicit equation. Such models could fail at the first event.
 
 2.15.0 (December 2026): Portable bundles
 ----------------------------------------

@@ -138,6 +138,18 @@ package BundleTests
     x ^ 3 + y = 0.875 * s;
     held = hold(x);
   end ClockedLoop;
+
+  model MergedLoop "Only x and y are in the loop. At the tick, x = u and y = 1 / u"
+    discrete Real u;
+    discrete Real x(start = 1);
+    discrete Real y(start = 0.5);
+  equation
+    when sample(0, 1) then
+      u = time + 1;
+      x = y ^ 3 + u - 1 / u ^ 3;
+      y = 1 / u + u ^ 2 - x ^ 2;
+    end when;
+  end MergedLoop;
   model Table "ModelicaStandardTables. Linear interpolation of t^2 between 0, 1 and 2"
     Modelica.Blocks.Sources.CombiTimeTable table(table = [0, 0; 1, 1; 2, 4]);
     output Real y;

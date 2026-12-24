@@ -908,15 +908,15 @@ der(x1) := 1
 --- Solved equation ---
 der(x2) := time
 
---- Torn mixed linear system (Block 1) of 3 iteration variables and 2 solved variables ---
+--- Torn mixed linear system (Block 1) of 2 iteration variables and 3 solved variables ---
 Coefficient variability: discrete-time
 Torn variables:
   r5
+  r1
   r2
 
 Iteration variables:
   r3[1]
-  r1
   r4
 
 Solved discrete variables:
@@ -928,13 +928,12 @@ Solved discrete variables:
 
 Torn equations:
   r5 := if noEvent(r4 >= 0) then r4 else - r4
+  r1 := if b1 then ({r3[1]})[1] else 0.0
   r2 := if b1 then r1 else 42.0
 
 Continuous residual equations:
   r3[1] = if b3 then 3.14 else 6.28
     Iteration variables: r3[1]
-  r1 = if b1 then ({r3[1]})[1] else 0.0
-    Iteration variables: r1
   r4 = r3[1] + r2
     Iteration variables: r4
 
@@ -956,10 +955,10 @@ Meta equations:
 
 Jacobian:
   |1.0, 0.0, 0.0, 0.0, 0.0|
-  |0.0, 1.0, 0.0, - (if b1 then 1.0 else 0.0), 0.0|
-  |0.0, 0.0, 1.0, 0.0, 0.0|
-  |0.0, 0.0, - (if b1 then ({1.0})[1] else 0.0), 1.0, 0.0|
-  |0.0, -1.0, -1.0, 0.0, 1.0|
+  |0.0, 1.0, 0.0, - (if b1 then ({1.0})[1] else 0.0), 0.0|
+  |0.0, - (if b1 then 1.0 else 0.0), 1.0, 0.0, 0.0|
+  |0.0, 0.0, 0.0, 1.0, 0.0|
+  |0.0, 0.0, -1.0, -1.0, 1.0|
 -------------------------------
 ")})));
 end MetaEquation2;
@@ -1219,4 +1218,50 @@ Residual equations:
 -------------------------------
 ")})));
     end DivisionSmallConstant;
+
+    model MergedBlock1
+        discrete Real x(start=1);
+        discrete Real y(start=0.5);
+        discrete Real u;
+    equation
+        when sample(0, 1) then
+            u = time + 1;
+            x = y^3 + u - 1 / u^3;
+            y = u * u - x^2;
+        end when;
+    annotation(__JModelica(UnitTesting(tests={
+        FClassMethodTestCase(
+            name="MergedBlock1",
+            description="Only the strongly connected part of a block that was merged because of pre() is torn",
+            methodName="printDAEBLT",
+            methodResult="
+--- Torn mixed system (Block 1) of 1 iteration variables and 2 solved variables ---
+Torn variables:
+  u
+  x
+
+Iteration variables:
+  y (start=0.5)
+
+Solved discrete variables:
+  temp_1
+  _sampleItr_1
+
+Torn equations:
+  u := if temp_1 and not pre(temp_1) then time + 1 else pre(u)
+  x := if temp_1 and not pre(temp_1) then y ^ 3 + u - 1 / u ^ 3 else pre(x)
+
+Continuous residual equations:
+  y = if temp_1 and not pre(temp_1) then u * u - x ^ 2 else pre(y)
+    Iteration variables: y
+
+Discrete equations:
+  temp_1 := not initial() and time >= pre(_sampleItr_1)
+  _sampleItr_1 := if temp_1 and not pre(temp_1) then pre(_sampleItr_1) + 1 else pre(_sampleItr_1)
+
+Meta equations:
+  assert(time < pre(_sampleItr_1) + 1, \"Too long time steps relative to sample interval.\")
+-------------------------------
+")})));
+    end MergedBlock1;
 end TearingTests;

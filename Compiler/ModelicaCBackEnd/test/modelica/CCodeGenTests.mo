@@ -8825,10 +8825,10 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
     JMI_DEF(REA, tmp_1)
     JMI_DEF(REA, tmp_2)
     if (evaluation_mode == JMI_BLOCK_VALUE_REFERENCE) {
-        x[0] = 1;
+        x[0] = 4;
     } else if (evaluation_mode == JMI_BLOCK_SOLVED_REAL_VALUE_REFERENCE) {
-        x[0] = 5;
-        x[1] = 4;
+        x[0] = 1;
+        x[1] = 5;
     } else if (evaluation_mode == JMI_BLOCK_DISCRETE_REAL_VALUE_REFERENCE) {
         x[0] = 5;
         x[1] = 4;
@@ -8839,10 +8839,10 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
     } else if (evaluation_mode == JMI_BLOCK_EQUATION_NOMINAL_AUTO) {
         (*res)[0] = 1;
     } else if (evaluation_mode == JMI_BLOCK_INITIALIZE) {
-        x[0] = _b_3;
+        x[0] = _x_0;
     } else if (evaluation_mode & JMI_BLOCK_EVALUATE || evaluation_mode & JMI_BLOCK_WRITE_BACK) {
         if ((evaluation_mode & JMI_BLOCK_EVALUATE_NON_REALS) == 0) {
-            _b_3 = x[0];
+            _x_0 = x[0];
         }
         if (evaluation_mode & JMI_BLOCK_EVALUATE_NON_REALS) {
             if (evaluation_mode & JMI_BLOCK_EVALUATE_NON_REALS) {
@@ -8850,19 +8850,19 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
             }
             _temp_1_4 = _sw(0);
         }
+        _b_3 = _time * _x_0;
         if (LOG_EXP_AND(_temp_1_4, LOG_EXP_NOT(pre_temp_1_4))) {
             func_CCodeGenTests_WhenTests_WhenTest9_f_def0(_a_2, _b_3, &tmp_1, &tmp_2);
             _y_1 = (tmp_2);
         } else {
             _y_1 = pre_y_1;
         }
-        if (LOG_EXP_AND(_temp_1_4, LOG_EXP_NOT(pre_temp_1_4))) {
-            _x_0 = (tmp_1);
-        } else {
-            _x_0 = pre_x_0;
-        }
         if (evaluation_mode & JMI_BLOCK_EVALUATE) {
-            (*res)[0] = _time * _x_0 - (_b_3);
+            if (LOG_EXP_AND(_temp_1_4, LOG_EXP_NOT(pre_temp_1_4))) {
+                (*res)[0] = tmp_1 - (_x_0);
+            } else {
+                (*res)[0] = pre_x_0 - (_x_0);
+            }
         }
     }
     JMI_DYNAMIC_FREE()
@@ -11329,10 +11329,10 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
             _x_2 = x[0];
         }
         func_CCodeGenTests_BlockTest12_f_def0(_x_2, &tmp_1, &tmp_2);
+        _y_1 = (tmp_2);
         if (evaluation_mode & JMI_BLOCK_EVALUATE_NON_REALS) {
             _t_0 = (tmp_1);
         }
-        _y_1 = (tmp_2);
         if (evaluation_mode & JMI_BLOCK_EVALUATE) {
             (*res)[0] = _y_1 + 1 - (_x_2);
         }
@@ -11424,7 +11424,6 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
     int ef = 0;
     JMI_DYNAMIC_INIT()
     JMI_DEF(INT, tmp_1)
-    JMI_DEF(REA, tmp_2)
     if (evaluation_mode == JMI_BLOCK_VALUE_REFERENCE) {
         x[0] = 1;
     } else if (evaluation_mode == JMI_BLOCK_SOLVED_REAL_VALUE_REFERENCE) {
@@ -11442,15 +11441,12 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
             _x_2 = x[0];
         }
         tmp_1 = _t_0;
-        tmp_2 = _y_1;
         _t_0 = 1;
         _y_1 = _x_2;
         JMI_SWAP(GEN, _t_0, tmp_1)
-        JMI_SWAP(GEN, _y_1, tmp_2)
         if (evaluation_mode & JMI_BLOCK_EVALUATE_NON_REALS) {
             _t_0 = (tmp_1);
         }
-        _y_1 = (tmp_2);
         if (evaluation_mode & JMI_BLOCK_EVALUATE) {
             (*res)[0] = _y_1 + 1 - (_x_2);
         }
@@ -11772,10 +11768,10 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
     if (evaluation_mode == JMI_BLOCK_VALUE_REFERENCE) {
         x[0] = 2;
     } else if (evaluation_mode == JMI_BLOCK_SOLVED_REAL_VALUE_REFERENCE) {
-        x[0] = 3;
-        x[1] = 4;
-        x[2] = 1;
-        x[3] = 0;
+        x[0] = 0;
+        x[1] = 3;
+        x[2] = 4;
+        x[3] = 1;
     } else if (evaluation_mode == JMI_BLOCK_EQUATION_NOMINAL_AUTO) {
         (*res)[0] = 1;
     } else if (evaluation_mode == JMI_BLOCK_INITIALIZE) {
@@ -13594,6 +13590,7 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
             }
             _b_4 = _sw(0);
         }
+        _zz_3 = - _y_1 + 0.1;
         if (evaluation_mode & JMI_BLOCK_EVALUATE_NON_REALS) {
             _temp_1_5 = LOG_EXP_AND(_b_4, LOG_EXP_NOT(pre_b_4));
         }
@@ -13606,7 +13603,6 @@ static int dae_block_0(jmi_t* jmi, jmi_real_t* x, jmi_real_t* residual, int eval
                 }
             }
         }
-        _zz_3 = - _y_1 + 0.1;
         if (evaluation_mode & JMI_BLOCK_EVALUATE) {
             (*res)[0] = 1 - (_zz_3 + _z_2);
             (*res)[1] = COND_EXP_EQ(_b_4, JMI_TRUE, _time, - _time) - (_y_1 + _z_2);

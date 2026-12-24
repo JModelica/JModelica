@@ -228,7 +228,7 @@ $ECE_free$
         JMI_DEF(INT_EXT, tmp_14)
         JMI_ARR(HEAP, jmi_int_t, jmi_int_array_t, tmp_15, -1, 1)
         JMI_DEF(INT_EXT, tmp_16)
-        extern void f(double*, size_t, int*, size_t, int*, size_t, const char**, size_t, int*, size_t, double*, size_t, int*, size_t, int*, size_t, const char**, size_t, int*, size_t);
+        extern void f(const double*, size_t, const int*, size_t, const int*, size_t, const char**, size_t, const int*, size_t, double*, size_t, int*, size_t, int*, size_t, const char**, size_t, int*, size_t);
 
 ---
         JMCEVAL_parseArrayDims(1);
@@ -1274,7 +1274,7 @@ $ECE_free$
         JMI_ARR(HEAP, jmi_real_t, jmi_array_t, a_a, -1, 1)
         JMI_ARR(HEAP, jmi_real_t, jmi_array_t, b_a, -1, 1)
         JMI_ARR(HEAP, jmi_real_t, jmi_array_t, f_arg2, -1, 1)
-        extern void f(double*, double*, double*);
+        extern void f(const double*, double*, const double*);
 
 ---
         JMCEVAL_parseArrayDims(1);

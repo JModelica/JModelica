@@ -61,6 +61,19 @@ package BundleTests
     error = max(abs(T[i] - sin(pi * i / (n + 1)) * exp(-rate * time)) for i in 1:n);
   end HeatRod;
 
+  model NonlinearStates "KINSOL in each evaluation for CVODE's Jacobian. The solution is z = x, x = exp(-a * t)"
+    parameter Integer n = 20;
+    parameter Real a[n] = {i / 10 for i in 1:n};
+    Real x[n](each start = 1, each fixed = true);
+    Real z[n](each start = 0.5);
+    output Real error = max(abs(x - exp(-a * time)));
+  equation
+    for i in 1:n loop
+      z[i] + 0.1 * z[i]^3 + sum(z) / n = x[i] + 0.1 * x[i]^3 + sum(x) / n;
+      der(x[i]) = -a[i] * z[i];
+    end for;
+  end NonlinearStates;
+
   model DynamicStates "A pendulum in Cartesian coordinates. Its state has to change between x and y"
     parameter Real L = 1;
     parameter Real g = 9.81;

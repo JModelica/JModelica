@@ -73,6 +73,7 @@ set(JMIODESolverSourcesPartial
     jmi_ode_euler.h
     jmi_ode_jacobian.h
     jmi_sparse_lu.h
+    jmi_threads.h
     jmi_ode_solver.h
     jmi_ode_solver_impl.h
     jmi_ode_problem.h
@@ -81,6 +82,7 @@ set(JMIODESolverSourcesPartial
     jmi_ode_euler.c
     jmi_ode_jacobian.c
     jmi_sparse_lu.c
+    jmi_threads.c
     jmi_ode_solver.c
     jmi_ode_problem.c
 )
@@ -93,6 +95,7 @@ set(JMISources
     jmi_array_none.h
     jmi_block_residual.h
     jmi_cs.h
+    jmi_copies.h
     jmi_me.h
     jmi_util.h
     jmi_global.h
@@ -114,6 +117,7 @@ set(JMISources
     jmi_dyn_mem_.c
     jmi_block_residual.c
     jmi_cs.c
+    jmi_copies.c
     jmi_me.c
     jmi_delay.c
     jmi_dynamic_state.c
@@ -198,7 +202,18 @@ if (${BUILD_ODE_SOLVER_LIB})
     if(JMI_SOLVER_LIBRARIES)
         add_executable(jmi_ode_solver_test jmi_ode_solver_test.c)
         target_link_libraries(jmi_ode_solver_test jmi_ode_solver ${JMI_SOLVER_LIBRARIES})
+        if(NOT WIN32)
+            find_package(Threads REQUIRED)
+            target_link_libraries(jmi_ode_solver_test Threads::Threads)
+        endif()
         add_test(NAME jmi_ode_solver_test COMMAND jmi_ode_solver_test)
+        
+        add_executable(jmi_lapack_test jmi_lapack_test.c)
+        target_link_libraries(jmi_lapack_test jmi_ode_solver ${JMI_SOLVER_LIBRARIES})
+        if(NOT WIN32)
+            target_link_libraries(jmi_lapack_test Threads::Threads)
+        endif()
+        add_test(NAME jmi_lapack_test COMMAND jmi_lapack_test)
     endif()
 endif()
 

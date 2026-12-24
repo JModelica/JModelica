@@ -409,6 +409,7 @@ struct jmi_t {
     
     jmi_real_t* nominals;                             /**< \brief Nominal values of differentiated states. */
     jmi_ode_sparsity_t ode_sparsity;                  /**< \brief Which states the derivatives depend on. */
+    int ode_is_reentrant;                             /**< \brief If several threads can evaluate the derivatives, each with its own jmi_t. */
     jmi_real_t *variable_scaling_factors;             /**< \brief Scaling factors. For convenience the vector has the same size as z but only scaling of reals are used. */
     int scaling_method;                               /**< \brief Scaling method: JMI_SCALING_NONE, JMI_SCALING_VARIABLES */
     jmi_block_residual_t** dae_block_residuals;       /**< \brief A vector of function pointers to DAE equation blocks */

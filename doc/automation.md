@@ -9,7 +9,7 @@ into pull requests — and what a maintainer has to do by hand to switch that on
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | push, pull request | Repository hygiene, then real builds of the compiler, runtime and Python layers on Linux, macOS and Windows |
+| `ci.yml` | push, pull request | Repository hygiene, then real builds of the compiler, runtime and Python layers on Linux and Windows, and, if GitHub has one to give, on a Mac |
 | `docker.yml` | push, tag, pull request | Multi-architecture container images (`linux/amd64`, `linux/arm64`) to GHCR |
 | `release.yml` | tag `v*` or a tag starting with a digit, manual | Self-contained portable bundles per platform, attached to a GitHub release |
 | `jules-issue.yml` | `jules` label, `/jules` comment, manual | Hands one issue to Jules, which opens a pull request |
@@ -357,6 +357,15 @@ Each archive is then unpacked in another directory, and `tools/check_bundle.py`
 proves that it works: it compiles a set of models, simulates the FMUs with FMPy,
 and compares the results with known solutions. The Linux archive is also checked on an old
 distribution, and the Windows one on Windows on Arm.
+
+The macOS archives are built on Linux, because GitHub often has no Mac to give:
+`cmake/macos-cross.cmake` builds the static libraries with zig and flang, and `jlink`
+makes the Java runtime from the JDK for macOS. `tools/check_macos_bundle.py` checks
+there that all binaries are for the right processor and macOS 11, and that the same set of
+models compiles to FMUs for macOS. That does not run anything, so `macos.yml` also puts the
+archives through the check above on real Macs. Nothing waits for those jobs. The last one,
+"macOS / Result", fails if a check failed, and says "not run on a Mac" of each that never
+got one.
 
 `ci.yml` runs all this on every pull request.
 

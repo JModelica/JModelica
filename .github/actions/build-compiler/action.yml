@@ -1,0 +1,52 @@
+name: Build the compiler
+description: Builds the Java compiler and runs its test suite. Needs a checkout.
+
+inputs:
+  report-name:
+    description: What to call the test report, which is uploaded after a failure
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - uses: gradle/actions/setup-gradle@v4
+
+    - name: Build
+      shell: bash
+      working-directory: Compiler
+      run: |
+        set -euo pipefail
+        chmod +x gradlew 2>/dev/null || true
+        ./gradlew --no-daemon --stacktrace build
+
+    - name: Count the tests that ran
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The suite is generated from the .mo files. If that ever comes up
+        # empty, Gradle still reports success.
+        python - <<'EOF'
+        import glob, re, sys
+        few = False
+        for suite, least in (("test", 4000), ("optimicaTest", 39)):
+            total = 0
+            for name in glob.glob(f"Compiler/build/test-results/{suite}/*.xml"):
+                with open(name, encoding="utf-8") as file:
+                    total += int(re.search(r'tests="(\d+)"', file.read(4000)).group(1))
+            print(f"{suite}: {total} tests")
+            few |= total < least
+        sys.exit(few)
+        EOF
+
+    - name: Upload the test report
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.report-name }}
+        path: Compiler/build/reports/tests
+        if-no-files-found: ignore

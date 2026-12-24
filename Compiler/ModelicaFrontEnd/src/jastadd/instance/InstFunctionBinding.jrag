@@ -901,12 +901,12 @@ aspect InstFunctionBinding {
     }
     
     /**
-     * Is this one of the functions, or types with a conversion function, that are predefined, or one of 
-     * the functions of Modelica.Math that are treated like them?
+     * Is this one of the functions, or types with a conversion function, that are predefined, or a function 
+     * in a package? Some functions of the standard library are treated like built-in ones.
      */
     syn boolean InstPartialFunction.isBuiltInFunction() = false;
     syn boolean InstClassDecl.isBuiltInFunction()       = 
-        !isUnknown() && (getSrcClassDecl().isBuiltInClass() || qualifiedName().startsWith("Modelica.Math."));
+        !isUnknown() && (qualifiedName().indexOf('.') >= 0 || getSrcClassDecl().isBuiltInClass());
 
     private boolean InstFunctionCall.bound = false;
     public boolean InstFunctionCall.generated = false;

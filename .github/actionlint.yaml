@@ -8,9 +8,7 @@
 #                   retired. https://github.com/actions/runner-images
 #   windows-11-arm  arm64 Windows, generally available since 2025.
 #
-# Both are used only in release.yml, behind the ENABLE_EXTRA_RUNNERS repository
-# variable, so a repository without access to them is unaffected. Remove these
-# entries once the pinned actionlint version recognises them.
+# Remove these entries once the pinned actionlint version recognises them.
 self-hosted-runner:
   labels:
     - macos-15-intel

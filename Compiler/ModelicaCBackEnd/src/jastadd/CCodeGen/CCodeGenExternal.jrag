@@ -117,6 +117,9 @@ aspect CCodeGenExternal {
         String prefix = "";
         for (FExp arg : stmt.getArgs()) {
             str.print(prefix);
+            if (!fortran && arg.isExternalConstArray()) {
+                str.print("const ");
+            }
             str.print(arg.argType_C(p, arg.isExternalArgumentRef(fortran)));
             prefix = ", ";
         }
@@ -125,6 +128,14 @@ aspect CCodeGenExternal {
     
     syn boolean FExp.isExternalArgumentRef(boolean fortran)   = fortran && !type().isArgTypeBaseRef() || isArray();
     eq CommonAccessExp.isExternalArgumentRef(boolean fortran) = super.isExternalArgumentRef(fortran) || myCommonVarDecl().isOutput();
+    
+    /**
+     * Is this argument to an external C function an array that the function may not change?
+     * The C type of a string already has a const.
+     */
+    syn boolean FExp.isExternalConstArray()   = false;
+    eq CommonAccessExp.isExternalConstArray() = isArray() && !type().isString() &&
+            (myCommonVarDecl().isInput() || myCommonVarDecl().isConstant());
     
     public void FExp.genExternalFortranFuncArgs(CodePrinter p, CodeStream str, String indent, CodeGenContext cgc) {
         if (!isArray() && !type().isString()) {

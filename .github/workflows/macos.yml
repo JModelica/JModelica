@@ -1,0 +1,120 @@
+name: macOS
+
+# What needs a Mac. GitHub often has none to give: the job then waits, and is cancelled
+# after a while without having started. So nothing else waits for these jobs, and the last
+# one here tells a check that failed from one that did not run. See tools/report_macos.py.
+#
+# The bundles are made on Linux, by bundle.yml.
+#
+# Called by ci.yml for every pull request and by release.yml for a release.
+
+on:
+  workflow_call:
+    inputs:
+      development:
+        description: 'Also build the compiler and the runtime on a Mac, and run their tests'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  bundle:
+    name: Bundle — ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    # The report below decides what counts as a failure.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest,   arch: aarch64 }
+          - { os: macos-15-intel, arch: x86_64 }
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-${{ matrix.arch }}-tests
+          path: tests
+
+      - name: Run the tests of the runtime that is in the bundle
+        run: |
+          set -euo pipefail
+          for test in tests/*; do
+            chmod +x "${test}"
+            echo "${test}"
+            "${test}"
+          done
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: jmodelica-macos-${{ matrix.arch }}
+          path: dist
+
+      - uses: ./.github/actions/check-bundle
+
+  runtime:
+    name: Runtime (C)
+    if: inputs.development
+    # Intel, because GitHub is often short of Apple silicon runners.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build and test with Apple's compiler
+        run: |
+          set -euo pipefail
+          # gfortran builds BLAS and LAPACK. The runner images have it, under a name with
+          # a version.
+          newest() { find "$(brew --prefix)/bin" -name 'gfortran*' | sort -V | tail -n 1; }
+          if [ -z "$(newest)" ]; then
+            brew install --quiet gcc
+          fi
+          "$(newest)" --version
+          FC=$(newest)
+          export FC
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          # Apple's assembler sometimes fails on a file, with an option it knows ("ld:
+          # unknown options: -force_cpusubtype_ALL"). Going on with the build is enough.
+          cmake --build build --parallel || cmake --build build --parallel
+          ctest --test-dir build --output-on-failure --no-tests=error
+
+  compiler:
+    name: Compiler (Java)
+    if: inputs.development
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/build-compiler
+        with:
+          report-name: compiler-tests-macos
+
+  result:
+    name: Result
+    if: always()
+    needs: [bundle, runtime, compiler]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Report what ran on a Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --jq '.jobs[]' \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?filter=latest&per_page=100" \
+            > jobs.jsonl
+          python3 tools/report_macos.py jobs.jsonl

@@ -24,7 +24,9 @@ if(NOT TOP_SRC)
     set(TOP_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../../../)
     message(STATUS "TOP_SRC was not defined, using ${TOP_SRC}")
 endif()
-set(MSLCSOURCES ${TOP_SRC}/ThirdParty/MSL/Modelica/Resources/C-Sources)
+# Those of a newer Modelica Standard Library than the one in ThirdParty/MSL, which they also work
+# with. See ThirdParty/ModelicaExternalC/README.md.
+set(MSLCSOURCES ${TOP_SRC}/ThirdParty/ModelicaExternalC/C-Sources)
 message(STATUS MSLCSOURCES=${MSLCSOURCES})
 
 set(JMICommonSources
@@ -132,7 +134,7 @@ set(JMISources
 # Source files for ModelicaExternalC
 set(MODELICAEXTERNALCSources
     jmi_global.h
-    ModelicaUtilities.h
+    ${MSLCSOURCES}/ModelicaUtilities.h
     
     jmi_global.c
     ModelicaUtilities.c
@@ -240,7 +242,12 @@ if (${BUILD_MSL_EXTERNAL_LIBS})
 
     #Build ModelicaStandardTables library
     add_definitions("-DDUMMY_FUNCTION_USERTAB -DHAVE_ZLIB")
-    add_library(ModelicaStandardTables STATIC ${MSLCSOURCES}/ModelicaStandardTables.c)
+    # ModelicaIO.c is in here too, because the tables read files with it, and the annotations in
+    # versions of the Modelica Standard Library before 3.2.3 do not name that library.
+    add_library(ModelicaStandardTables STATIC
+        ${MSLCSOURCES}/ModelicaStandardTables.c
+        ${MSLCSOURCES}/ModelicaStandardTablesUsertab.c
+        ${MSLCSOURCES}/ModelicaIO.c)
     if(NOT MSVC)
         set_target_properties(ModelicaStandardTables PROPERTIES COMPILE_FLAGS "-Wall -g")
     endif()
@@ -252,7 +259,11 @@ if (${BUILD_MSL_EXTERNAL_LIBS})
     endif()
 
     #Build ModelicaMatIO library
-    add_library(ModelicaMatIO STATIC ${MSLCSOURCES}/ModelicaMatIO.c)
+    add_library(ModelicaMatIO STATIC ${MSLCSOURCES}/ModelicaMatIO.c ${MSLCSOURCES}/snprintf.c)
+    if(NOT WIN32)
+        # macOS declares mkdtemp() there.
+        target_compile_definitions(ModelicaMatIO PRIVATE HAVE_UNISTD_H)
+    endif()
     if(NOT MSVC)
         set_target_properties(ModelicaMatIO PROPERTIES COMPILE_FLAGS "-Wall -g")
     endif()

@@ -87,6 +87,8 @@ CASES = [
     Case("BundleTests.ClockedLoop", "cs", "2.0", 0.25, {"held": (0.375 ** (1 / 3), 1e-5), "y": (0.5, 1e-5)},
          parameters={"a": 0.0}),
     Case("BundleTests.MergedLoop", "cs", "2.0", 1.5, {"x": (2.0, 1e-5), "y": (0.5, 1e-5)}),
+    Case("BundleTests.InitialPre", "me", "2.0", 0.25, {"u": (3, 1e-9), "x": (6, 1e-9), "y": (7, 1e-9)}),
+    Case("BundleTests.InitialPre", "cs", "2.0", 1.0, {"u": (4, 1e-9), "x": (14, 1e-9), "y": (22, 1e-9)}),
     Case("BundleTests.Table", "me", "2.0", 1.5, {"y": (2.5, 1e-6)}),
     Case("BundleTests.Table4", "cs", "2.0", 1.5, {"y": (2.5, 1e-6), "last": (2.0, 1e-9)}),
     # The filter's DC gain is one half. By 60 s the step response has settled.

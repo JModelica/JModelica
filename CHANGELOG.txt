@@ -1,5 +1,6 @@
 Unreleased
 ----------
+*   [FIXED] The start value of a variable u that is assigned in a when-clause is no longer ignored when an initial equation uses u, such as pre(x) = u. The start value of x was used instead.
 *   [NEW] Co-Simulation FMUs use the structure of the model in CVode: the Jacobian takes one evaluation of the model for each group of independent states instead of one for each state, and large sparse systems get a sparse linear solver. The runtime option _cs_linear_solver turns it off.
 *   [NEW] The synchronous language elements of Modelica 3.3 and later: the type Clock, its constructors, sample, hold, previous, the sub-clock and super-clock operators, noClock, interval, firstTick, and clocked when-equations. Differential equations in clocked partitions are solved with the explicit and implicit methods of the specification, after index reduction if they need it. The clocks are events in the FMU. All examples of Modelica.Clocked 4.1.0 compile.
 *   [NEW] Co-Simulation FMUs evaluate the Jacobian for CVode in several threads if that is faster. The results are the same as with one thread. The runtime option _cs_threads sets the number, and the environment variables JMODELICA_NUM_THREADS and OMP_NUM_THREADS limit it. Models with delays, external objects or external functions other than LAPACK use one thread.

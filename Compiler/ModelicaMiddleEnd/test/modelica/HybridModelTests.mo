@@ -1049,4 +1049,123 @@ a := if p1 then time else - time
 ")})));
     end ParameterVarEventExp1;
 
+    model InitialPre1
+        discrete Real u(start=3, fixed=true), x(start=1);
+    initial equation
+        pre(x) = u;
+    equation
+        when time >= 0.5 then
+            u = pre(u) + 1;
+            x = u;
+        end when;
+
+    annotation(__JModelica(UnitTesting(tests={
+        FClassMethodTestCase(
+            name="InitialPre1",
+            description="Verify that u = pre(u) is used in the initial system, and not the start value of x, when an initial equation uses u",
+            methodName="printDAEInitBLT",
+            methodResult="
+--- Solved equation ---
+temp_1 := time >= 0.5
+
+--- Solved equation ---
+pre(u) := 3
+
+--- Solved equation ---
+u := pre(u)
+
+--- Solved equation ---
+pre(x) := u
+
+--- Solved equation ---
+x := pre(x)
+
+--- Solved equation ---
+pre(temp_1) := false
+-------------------------------
+")})));
+    end InitialPre1;
+
+    model InitialPre2
+        discrete Real u(start=3, fixed=true), x(start=1), y(start=2);
+    initial equation
+        pre(x) = 2 * u;
+        pre(y) = x + 1;
+    equation
+        when time >= 0.5 then
+            u = pre(u) + 1;
+            x = pre(x) + 2 * u;
+            y = pre(y) + x + 1;
+        end when;
+
+    annotation(__JModelica(UnitTesting(tests={
+        FClassMethodTestCase(
+            name="InitialPre2",
+            description="Verify that v = pre(v) is used in the initial system for each variable of a chain of initial equations",
+            methodName="printDAEInitBLT",
+            methodResult="
+--- Solved equation ---
+temp_1 := time >= 0.5
+
+--- Solved equation ---
+pre(u) := 3
+
+--- Solved equation ---
+u := pre(u)
+
+--- Solved equation ---
+pre(x) := 2 * u
+
+--- Solved equation ---
+x := pre(x)
+
+--- Solved equation ---
+pre(y) := x + 1
+
+--- Solved equation ---
+y := pre(y)
+
+--- Solved equation ---
+pre(temp_1) := false
+-------------------------------
+")})));
+    end InitialPre2;
+
+    model InitialPre3
+        discrete Real x(start=3, fixed=true), y(start=1);
+    initial equation
+        x = 5;
+    equation
+        when time >= 0.5 then
+            x = pre(x) + 1;
+            y = x;
+        end when;
+
+    annotation(__JModelica(UnitTesting(tests={
+        FClassMethodTestCase(
+            name="InitialPre3",
+            description="Verify that an initial equation still replaces x = pre(x) when both x and pre(x) are given",
+            methodName="printDAEInitBLT",
+            methodResult="
+--- Solved equation ---
+temp_1 := time >= 0.5
+
+--- Solved equation ---
+x := 5
+
+--- Solved equation ---
+pre(x) := 3
+
+--- Solved equation ---
+pre(y) := 1
+
+--- Solved equation ---
+y := pre(y)
+
+--- Solved equation ---
+pre(temp_1) := false
+-------------------------------
+")})));
+    end InitialPre3;
+
 end HybridModelTests;

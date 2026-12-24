@@ -427,7 +427,7 @@ aspect BLTCompute {
                 existingPrePropagationLikeInitialEquations.add(var);
         }
         
-        Map<FAbstractVariable, FAbstractEquation> prePropagationEquations = new HashMap<FAbstractVariable, FAbstractEquation>();
+        Map<FAbstractVariable, FAbstractEquation> prePropagationEquations = new LinkedHashMap<FAbstractVariable, FAbstractEquation>();
         // Loop over all equations to replace
         for (FAbstractEquation equationToReplace : equationsToReplace) {
             
@@ -490,6 +490,7 @@ aspect BLTCompute {
         
         // Add initial equations if needed
         if (g.getUnmatchedEquations().isEmpty() && myOptions().getBooleanOption("automatic_add_initial_equations")) {
+            addPrePropagationEquations(g, prePropagationEquations);
             for (Var var : g.getUnmatchedVariables()) {
                 FVariable fv = var.getVariable();
                 FAbstractEquation fe = prePropagationEquations.remove(fv);
@@ -543,6 +544,60 @@ aspect BLTCompute {
             logVerbose(daeInitBLT);
         } else {
             setDAEInitBLT(BLT.EMPTY_BLT);
+        }
+    }
+    
+    /**
+     * Add the equations v = pre(v) for variables v that another equation gives, as long as there are variables
+     * that would get their start value instead.
+     * 
+     * They are left out at first, because an initial equation can replace them. But in
+     *   initial equation
+     *     pre(x) = u;
+     * where u is also assigned in a when clause, the equation should give pre(x). Without u = pre(u), u is
+     * computed from the start value of x, and that of u has no effect.
+     * 
+     * The equations that are added are removed from prePropagationEquations. An equation that has a matching in
+     * the graph already keeps one, so the system does not become overdetermined.
+     */
+    private void FClass.addPrePropagationEquations(BiPGraph g, 
+            Map<FAbstractVariable, FAbstractEquation> prePropagationEquations) {
+        
+        Map<FAbstractVariable, FAbstractEquation> others = 
+                new LinkedHashMap<FAbstractVariable, FAbstractEquation>(prePropagationEquations);
+        java.util.List<FAbstractEquation> ofUnmatched = new ArrayList<FAbstractEquation>();
+        Collection<Var> unmatched = g.getUnmatchedVariables();
+        for (Var var : unmatched) {
+            FVariable fv = var.getVariable();
+            FAbstractEquation eqn = others.remove(fv.isPreVariable() ? fv.myNonPreVariable() : fv);
+            if (eqn != null)
+                ofUnmatched.add(eqn);
+        }
+        if (others.isEmpty() || unmatched.size() == ofUnmatched.size())
+            return;
+        
+        // Those of the unmatched variables have precedence. They are added again later.
+        g.addEquations(ofUnmatched, VAR_TYPES_ALL);
+        g.maximumMatching(false);
+        g.addEquations(others.values(), VAR_TYPES_ALL);
+        g.maximumMatching(false);
+        
+        for (Map.Entry<FAbstractVariable, FAbstractEquation> other : others.entrySet()) {
+            java.util.List<Eq> eqs = new ArrayList<Eq>(g.getEquations(other.getValue()));
+            boolean matched = true;
+            for (Eq eq : eqs)
+                matched = matched && eq.getMatching() != null;
+            if (matched) {
+                logVerbose("Adding the initial equation " + other.getValue());
+                prePropagationEquations.remove(other.getKey());
+            } else {
+                for (Eq eq : eqs)
+                    g.removeEquation(eq);
+            }
+        }
+        for (FAbstractEquation eqn : ofUnmatched) {
+            for (Eq eq : new ArrayList<Eq>(g.getEquations(eqn)))
+                g.removeEquation(eq);
         }
     }
     

@@ -1163,7 +1163,7 @@ jmi_real_t func_CCodeGenExternalTests_ExternalArray1_f_exp0(jmi_array_t* a_a);
 void func_CCodeGenExternalTests_ExternalArray1_f_def0(jmi_array_t* a_a, jmi_real_t* b_o) {
     JMI_DYNAMIC_INIT()
     JMI_DEF(REA, b_v)
-    extern double f(double*, size_t);
+    extern double f(const double*, size_t);
     b_v = f(a_a->var, jmi_array_size(a_a, 0));
     JMI_RET(GEN, b_o, b_v)
     JMI_DYNAMIC_FREE()
@@ -1207,7 +1207,7 @@ jmi_real_t func_CCodeGenExternalTests_ExternalArray2_f_exp0(jmi_array_t* a_a);
 void func_CCodeGenExternalTests_ExternalArray2_f_def0(jmi_array_t* a_a, jmi_real_t* b_o) {
     JMI_DYNAMIC_INIT()
     JMI_DEF(REA, b_v)
-    extern double f(double*, size_t, size_t);
+    extern double f(const double*, size_t, size_t);
     b_v = f(a_a->var, jmi_array_size(a_a, 0), jmi_array_size(a_a, 1));
     JMI_RET(GEN, b_o, b_v)
     JMI_DYNAMIC_FREE()
@@ -1252,7 +1252,7 @@ jmi_real_t func_CCodeGenExternalTests_ExternalArray3_f_exp0(jmi_array_t* a_a);
 void func_CCodeGenExternalTests_ExternalArray3_f_def0(jmi_array_t* a_a, jmi_real_t* b_o) {
     JMI_DYNAMIC_INIT()
     JMI_DEF(REA, b_v)
-    extern double f(double*, size_t, size_t);
+    extern double f(const double*, size_t, size_t);
     b_v = f(a_a->var, jmi_array_size(a_a, 0), jmi_array_size(a_a, 1));
     JMI_RET(GEN, b_o, b_v)
     JMI_DYNAMIC_FREE()
@@ -1297,7 +1297,7 @@ void func_CCodeGenExternalTests_ExternalArray4_f_def0(jmi_array_t* a_a, jmi_arra
 void func_CCodeGenExternalTests_ExternalArray4_f_def0(jmi_array_t* a_a, jmi_array_t* b_a) {
     JMI_DYNAMIC_INIT()
     JMI_ARR(STACK, jmi_real_t, jmi_array_t, b_an, 2, 1)
-    extern void f(double*, size_t, double*, size_t);
+    extern void f(const double*, size_t, double*, size_t);
     if (b_a == NULL) {
         JMI_ARRAY_INIT_1(STACK, jmi_real_t, jmi_array_t, b_an, 2, 1, 2)
         b_a = b_an;
@@ -1338,7 +1338,7 @@ void func_CCodeGenExternalTests_ExternalArray5_f_def0(jmi_array_t* a_a, jmi_arra
 void func_CCodeGenExternalTests_ExternalArray5_f_def0(jmi_array_t* a_a, jmi_array_t* b_a) {
     JMI_DYNAMIC_INIT()
     JMI_ARR(STACK, jmi_real_t, jmi_array_t, b_an, 4, 2)
-    extern void f(double*, size_t, size_t, double*, size_t, size_t);
+    extern void f(const double*, size_t, size_t, double*, size_t, size_t);
     if (b_a == NULL) {
         JMI_ARRAY_INIT_2(STACK, jmi_real_t, jmi_array_t, b_an, 4, 2, 2, 2)
         b_a = b_an;
@@ -1379,7 +1379,7 @@ void func_CCodeGenExternalTests_ExternalArray6_f_def0(jmi_array_t* a_a, jmi_arra
 void func_CCodeGenExternalTests_ExternalArray6_f_def0(jmi_array_t* a_a, jmi_array_t* b_a) {
     JMI_DYNAMIC_INIT()
     JMI_ARR(HEAP, jmi_real_t, jmi_array_t, b_an, -1, 2)
-    extern void f(double*, size_t, size_t, double*, size_t, size_t);
+    extern void f(const double*, size_t, size_t, double*, size_t, size_t);
     if (b_a == NULL) {
         JMI_ARRAY_INIT_2(HEAP, jmi_real_t, jmi_array_t, b_an, jmi_array_size(a_a, 0) * jmi_array_size(a_a, 1), 2, jmi_array_size(a_a, 0), jmi_array_size(a_a, 1))
         b_a = b_an;
@@ -1421,7 +1421,7 @@ void func_CCodeGenExternalTests_IntegerExternalArray1_f_def0(jmi_array_t* a_a, j
     JMI_DYNAMIC_INIT()
     JMI_DEF(REA, b_v)
     JMI_ARR(HEAP, jmi_int_t, jmi_int_array_t, tmp_1, -1, 1)
-    extern double f(int*, size_t);
+    extern double f(const int*, size_t);
     JMI_ARRAY_INIT_1(HEAP, jmi_int_t, jmi_int_array_t, tmp_1, jmi_array_size(a_a, 0), 1, jmi_array_size(a_a, 0))
     jmi_copy_matrix_to_int(a_a, a_a->var, tmp_1->var);
     b_v = f(tmp_1->var, jmi_array_size(a_a, 0));
@@ -1468,7 +1468,7 @@ void func_CCodeGenExternalTests_IntegerExternalArray2_f_def0(jmi_array_t* a_a, j
     JMI_DYNAMIC_INIT()
     JMI_DEF(REA, b_v)
     JMI_ARR(HEAP, jmi_int_t, jmi_int_array_t, tmp_1, -1, 2)
-    extern double f(int*, size_t, size_t);
+    extern double f(const int*, size_t, size_t);
     JMI_ARRAY_INIT_2(HEAP, jmi_int_t, jmi_int_array_t, tmp_1, jmi_array_size(a_a, 0) * jmi_array_size(a_a, 1), 2, jmi_array_size(a_a, 0), jmi_array_size(a_a, 1))
     jmi_copy_matrix_to_int(a_a, a_a->var, tmp_1->var);
     b_v = f(tmp_1->var, jmi_array_size(a_a, 0), jmi_array_size(a_a, 1));
@@ -1560,7 +1560,7 @@ void func_CCodeGenExternalTests_IntegerExternalArray4_f_def0(jmi_array_t* a_a, j
     JMI_ARR(STACK, jmi_real_t, jmi_array_t, b_an, 4, 2)
     JMI_ARR(HEAP, jmi_int_t, jmi_int_array_t, tmp_1, -1, 2)
     JMI_ARR(HEAP, jmi_int_t, jmi_int_array_t, tmp_2, -1, 2)
-    extern void f(int*, size_t, size_t, int*, size_t, size_t);
+    extern void f(const int*, size_t, size_t, int*, size_t, size_t);
     if (b_a == NULL) {
         JMI_ARRAY_INIT_2(STACK, jmi_real_t, jmi_array_t, b_an, 4, 2, 2, 2)
         b_a = b_an;

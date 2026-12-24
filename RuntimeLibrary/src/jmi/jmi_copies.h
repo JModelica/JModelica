@@ -31,6 +31,8 @@
  *
  * That is not so if they use external functions or objects, or delays.
  *
+ * This is for one thread too, so that the result does not depend on the number of threads.
+ *
  * @param n_threads How many threads to use, or 0 for as many as are useful.
  */
 void jmi_copies_attach(jmi_ode_problem_t* problem, jmi_t* jmi, int n_threads);

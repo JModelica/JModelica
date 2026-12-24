@@ -996,6 +996,32 @@ int jmi_linear_solver_init_sparse_matrices(jmi_block_solver_t* block) {
     return info;
 }
 
+void jmi_linear_copy_state(jmi_block_solver_t* to, const jmi_block_solver_t* from) {
+    jmi_linear_solver_t* to_solver = (jmi_linear_solver_t*)to->solver;
+    const jmi_linear_solver_t* from_solver = (const jmi_linear_solver_t*)from->solver;
+    int n = from->n;
+
+    /* Only a singular system starts from the last solution. It also keeps the equations that were added to it. */
+    to_solver->singular_jacobian = from_solver->singular_jacobian;
+    to_solver->update_active_set = from_solver->update_active_set;
+    to_solver->n_extra_rows = from_solver->n_extra_rows;
+    if (from_solver->n_extra_rows > 0) {
+        memcpy(to_solver->jacobian_extension, from_solver->jacobian_extension, n * n * sizeof(jmi_real_t));
+    }
+
+    /* The Jacobian and its factorization are computed again, except if they are constant. */
+    if (from_solver->cached_jacobian == 1) {
+        memcpy(to->J->data, from->J->data, n * n * sizeof(jmi_real_t));
+        memcpy(to_solver->factorization, from_solver->factorization, n * n * sizeof(jmi_real_t));
+        memcpy(to_solver->dependent_set, from_solver->dependent_set, n * n * sizeof(jmi_real_t));
+        memcpy(to_solver->ipiv, from_solver->ipiv, n * sizeof(int));
+        memcpy(to_solver->rScale, from_solver->rScale, n * sizeof(double));
+        memcpy(to_solver->cScale, from_solver->cScale, n * sizeof(double));
+        to_solver->equed = from_solver->equed;
+    }
+    to_solver->cached_jacobian = from_solver->cached_jacobian;
+}
+
 int jmi_linear_completed_integrator_step(jmi_block_solver_t* block) {
     if (jmi_block_solver_use_save_restore_state_behaviour(block)) {
         int flag;

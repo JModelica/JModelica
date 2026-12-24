@@ -64,6 +64,9 @@ int jmi_linear_solver_init_sparse_matrices(jmi_block_solver_t* block);
 
 int jmi_linear_completed_integrator_step(jmi_block_solver_t* block);
 
+/** \brief Copy what the solver keeps from one solution for the next one, see jmi_block_solver_copy_state */
+void jmi_linear_copy_state(jmi_block_solver_t* to, const jmi_block_solver_t* from);
+
 /** \brief Computes C (dense) = -A (sparse)*B (sparse) */
 /* int jmi_linear_solver_sparse_multiply(const jmi_matrix_sparse_csc_t *A, const jmi_matrix_sparse_csc_t *B, double *C); */
 

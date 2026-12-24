@@ -1,6 +1,7 @@
 Unreleased
 ----------
 *   [NEW] Co-Simulation FMUs use the structure of the model in CVode: the Jacobian takes one evaluation of the model for each group of independent states instead of one for each state, and large sparse systems get a sparse linear solver. The runtime option _cs_linear_solver turns it off.
+*   [NEW] Co-Simulation FMUs evaluate the Jacobian for CVode in several threads if that is faster. The results are the same as with one thread. The runtime option _cs_threads sets the number, and the environment variables JMODELICA_NUM_THREADS and OMP_NUM_THREADS limit it. Models with delays, external objects or external functions other than LAPACK use one thread.
 *   [FIXED] Runtime options that are set between fmi2SetupExperiment and fmi2EnterInitializationMode are no longer ignored.
 
 2.15.0 (December 2026): Portable bundles

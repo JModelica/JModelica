@@ -1044,6 +1044,19 @@
               </row>
               <row>
                 <entry>
+                  <literal>cs_threads</literal>
+                </entry>
+                <entry>
+                  <literal>integer</literal>
+                  /
+                  <literal>0</literal>
+                </entry>
+                <entry>
+                Specifies how many threads evaluate the Jacobian for the CVode solver in Co-Simulation. 0 - as many as make it faster, up to the number of processors that the process may use. The environment variables JMODELICA_NUM_THREADS and OMP_NUM_THREADS can lower that limit. 1 - no other thread than the one that calls the FMU. The results are the same. Models with delays, external objects or external functions other than LAPACK always use one.
+                </entry>
+              </row>
+              <row>
+                <entry>
                   <literal>enforce_bounds</literal>
                 </entry>
                 <entry>

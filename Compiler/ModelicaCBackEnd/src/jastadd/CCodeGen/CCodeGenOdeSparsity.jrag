@@ -49,4 +49,21 @@ aspect CCodeGenOdeSparsity {
         return n > 2 && 2 * elements > (long) n * n ? null : columns;
     }
 
+    /**
+     * Can several threads evaluate the derivatives at the same time, each with its own data?
+     * An external function may have data that all calls share. LAPACK does not.
+     */
+    public boolean FClass.odeIsReentrant() {
+        if (numExternalObjectVariables() > 0) {
+            return false;
+        }
+        for (FExternalStmt external : myExternals()) {
+            String[] libraries = external.library();
+            if (libraries == null || libraries.length != 1 || !libraries[0].equalsIgnoreCase("lapack")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
 }

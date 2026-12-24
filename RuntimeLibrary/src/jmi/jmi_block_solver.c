@@ -316,6 +316,27 @@ int jmi_block_solver_completed_integrator_step(jmi_block_solver_t * block_solver
     return 0;
 }
 
+int jmi_block_solver_has_saved_state(const jmi_block_solver_t* block_solver) {
+    return block_solver->options->start_from_last_integrator_step &&
+        (block_solver->solve == jmi_kinsol_solver_solve || block_solver->solve == jmi_brent_solver_solve ||
+         block_solver->solve == jmi_linear_solver_solve);
+}
+
+void jmi_block_solver_copy_saved_state(jmi_block_solver_t* to, const jmi_block_solver_t* from) {
+    int n = from->n;
+    memcpy(to->last_accepted_x, from->last_accepted_x, n * sizeof(jmi_real_t));
+    /* These are from the first time that the block was solved. */
+    memcpy(to->initial, from->initial, n * sizeof(jmi_real_t));
+    memcpy(to->nominal, from->nominal, n * sizeof(jmi_real_t));
+    memcpy(to->residual_nominal, from->residual_nominal, n * sizeof(jmi_real_t));
+    memcpy(to->residual_heuristic_nominal, from->residual_heuristic_nominal, n * sizeof(jmi_real_t));
+    if (from->solve == jmi_kinsol_solver_solve) {
+        jmi_kinsol_copy_saved_state(to, from);
+    } else if (from->solve == jmi_brent_solver_solve) {
+        ((jmi_brent_solver_t*)to->solver)->originalStart = ((const jmi_brent_solver_t*)from->solver)->originalStart;
+    }
+}
+
 int jmi_block_solver_solve(jmi_block_solver_t * block_solver, double cur_time, int handle_discrete_changes, int at_initial) {
     int ef;
     clock_t c0=jmi_block_solver_start_clock(block_solver); /*timers*/

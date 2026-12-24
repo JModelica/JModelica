@@ -1123,6 +1123,9 @@ void jmi_update_runtime_options(jmi_t* jmi) {
     index = get_option_index("_cs_linear_solver");
     if(index)
         op->cs_linear_solver = (int)z[index];
+    index = get_option_index("_cs_threads");
+    if(index)
+        op->cs_threads = (int)z[index];
     index = get_option_index("_cs_rel_tol");
     if(index)
         op->cs_rel_tol = z[index];

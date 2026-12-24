@@ -408,6 +408,19 @@ double jmi_block_solver_elapsed_time(jmi_block_solver_t * block_solver, clock_t 
 int jmi_block_solver_completed_integrator_step(jmi_block_solver_t * block_solver);
 
 /**
+ * \brief If each solution starts from the state that jmi_block_solver_completed_integrator_step saved, when
+ *        jmi_block_solver_use_save_restore_state_behaviour is true.
+ */
+int jmi_block_solver_has_saved_state(const jmi_block_solver_t* block_solver);
+
+/**
+ * \brief Copy the state that jmi_block_solver_completed_integrator_step saved to the solver for a copy of the same block.
+ *
+ * If they use it, they give the same solution after this, to the last bit. Both must have solved the block before.
+ */
+void jmi_block_solver_copy_saved_state(jmi_block_solver_t* to, const jmi_block_solver_t* from);
+
+/**
  * \brief Compares two sets of iteration variables.
  * 
  * Compares two sets of iteration variables and returns (1) if their difference 

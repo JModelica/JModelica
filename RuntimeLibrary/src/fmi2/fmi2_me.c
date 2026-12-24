@@ -22,6 +22,7 @@
 #include <ctype.h>
 #include "fmi2_me.h"
 #include "fmi2_cs.h"
+#include "jmi_copies.h"
 
 const char* fmi2_get_types_platform() {
     return fmi2TypesPlatform;
@@ -279,6 +280,8 @@ fmi2Status fmi2_enter_initialization_mode(fmi2Component c) {
         options.cvode_options.linear_solver = jmi->options.cs_linear_solver;
         options.experimental_mode       = jmi->options.cs_experimental_mode;
         
+        jmi_copies_attach(ode_problem, jmi, jmi->options.cs_threads);
+        
         /* Create solver */
         ode_problem->ode_solver = jmi_new_ode_solver(ode_problem, options);
         if (ode_problem->ode_solver == NULL) { 
@@ -344,6 +347,7 @@ fmi2Status fmi2_reset(fmi2Component c) {
     if (fmi2_me->fmu_type == fmi2CoSimulation) {
         jmi_free_ode_solver(((fmi2_cs_t *)c)->ode_problem->ode_solver);
         ((fmi2_cs_t *)c)->ode_problem->ode_solver = NULL;
+        jmi_copies_detach(((fmi2_cs_t *)c)->ode_problem);
     }
     
     /* Save some information from the jmi struct */

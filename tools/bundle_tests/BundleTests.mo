@@ -150,6 +150,17 @@ package BundleTests
       y = 1 / u + u ^ 2 - x ^ 2;
     end when;
   end MergedLoop;
+  model LimitedStates "The states x stay at 1. The derivatives are not a number for more than 1"
+    parameter Integer n = 9;
+    Real x[n](each start = 1, each fixed = true);
+    Real z(start = 2, fixed = true);
+    Real s = sum(x) / n;
+  equation
+    for i in 1:n loop
+      der(x[i]) = 0.1 * (s - 1) + i * (1 - x[i]) + (1 - x[i]) ^ 1.5;
+    end for;
+    der(z) = 50 * (s - z);
+  end LimitedStates;
   model InitialPre "At the start u = 3, x = 6 and y = 7. From 0.5 on, u = 4, x = 14 and y = 22"
     discrete Real u(start = 3, fixed = true);
     discrete Real x(start = 1);

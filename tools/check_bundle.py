@@ -67,6 +67,10 @@ CASES = [
     Case("BundleTests.NonlinearStates", "cs", "2.0", 1.0, {"error": (0.0, 1e-4)}),
     Case("BundleTests.NonlinearStates", "cs", "2.0", 1.0, {"error": (0.0, 1e-4)}, parameters={"_cs_threads": 4}),
     Case("BundleTests.NonlinearStates", "cs", "1.0", 1.0, {"error": (0.0, 1e-4)}, parameters={"_cs_threads": 4}),
+    # For the Jacobian, each x has to be made smaller, because the model fails if it is larger.
+    Case("BundleTests.LimitedStates", "cs", "2.0", 1.0, {"x[1]": (1.0, 1e-6), "z": (1.0, 1e-5)}),
+    Case("BundleTests.LimitedStates", "cs", "2.0", 1.0, {"x[1]": (1.0, 1e-6), "z": (1.0, 1e-5)},
+         parameters={"_cs_threads": 4}),
     Case("BundleTests.DynamicStates", "cs", "2.0", 2.0, {"x": (0.765391, 1e-3), "y": (-0.643565, 1e-3)}),
     Case("BundleTests.Bounce", "cs", "2.0", 1.0,
          {"firstImpact": (math.sqrt(2 / 9.81), 1e-4)}),

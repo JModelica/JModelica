@@ -212,37 +212,52 @@ done:
     return ret;
 }
 
-/* Perturb the states of a group in x, which has the values of J->states. */
-static void perturb(const jacobian_t* J, int g, double* x) {
+/* Change the states of the columns first to last - 1 of group_col, all at once. sign is 1 or -1. */
+static void perturb(const jacobian_t* J, int first, int last, int sign, double* x) {
     int q;
-    for (q = J->group_ptr[g]; q < J->group_ptr[g + 1]; q++) {
-        x[J->group_col[q]] += J->increment[J->group_col[q]];
-    }
+    for (q = first; q < last; q++) x[J->group_col[q]] += sign * J->increment[J->group_col[q]];
 }
 
-/* Compute the columns of a group from the derivatives f, and restore x. */
-static void finish_group(jacobian_t* J, int g, double* x, const double* f) {
+/* Compute these columns from the derivatives f, and restore x. */
+static void finish_columns(jacobian_t* J, int first, int last, int sign, double* x, const double* f) {
     int p, q;
-    for (q = J->group_ptr[g]; q < J->group_ptr[g + 1]; q++) {
+    for (q = first; q < last; q++) {
         int j = J->group_col[q];
         double factor = 1.0 / J->increment[j];
         x[j] = J->states[j];
         if (f == NULL) continue;
         for (p = J->col_ptr[j]; p < J->col_ptr[j + 1]; p++) {
-            J->jacobian[p] = (f[J->row_ind[p]] - J->derivatives[J->row_ind[p]]) * factor;
+            double change = f[J->row_ind[p]] - J->derivatives[J->row_ind[p]];
+            J->jacobian[p] = (sign > 0 ? change : -change) * factor;
         }
     }
 }
 
-/* Evaluate the columns of a group in the calling thread. */
-static int evaluate_group(CVodeMem cv_mem, jacobian_t* J, int g, N_Vector y, N_Vector work) {
+/* Evaluate these columns in the calling thread. */
+static int evaluate_columns(CVodeMem cv_mem, jacobian_t* J, int first, int last, int sign, N_Vector y,
+                            N_Vector work) {
     int ret;
-    perturb(J, g, NV_DATA_S(y));
+    perturb(J, first, last, sign, NV_DATA_S(y));
     ret = cv_mem->cv_f(cv_mem->cv_tn, y, work, cv_mem->cv_user_data);
-    finish_group(J, g, NV_DATA_S(y), ret == 0 ? NV_DATA_S(work) : NULL);
+    finish_columns(J, first, last, sign, NV_DATA_S(y), ret == 0 ? NV_DATA_S(work) : NULL);
     return ret;
 }
 
+/* Evaluate the columns of a group in the calling thread. A state can be at the limit of what the model accepts. Then
+ * the evaluation fails, and the state has to be changed in the other direction, as in CVODE's own dense solver (this
+ * is one of the changes in our copy of it). Others in the group may need the first direction, so do each on its own. */
+static int evaluate_group(CVodeMem cv_mem, jacobian_t* J, int g, N_Vector y, N_Vector work) {
+    int first = J->group_ptr[g], last = J->group_ptr[g + 1], q;
+    int ret = evaluate_columns(cv_mem, J, first, last, 1, y, work);
+
+    if (ret == 0) return 0;
+    for (q = first; q < last; q++) {
+        if (last - first > 1) ret = evaluate_columns(cv_mem, J, q, q + 1, 1, y, work);
+        if (ret != 0) ret = evaluate_columns(cv_mem, J, q, q + 1, -1, y, work);
+        if (ret != 0) return ret;
+    }
+    return 0;
+}
 /* The part of the Jacobian that a thread does. It is always the same one, so that the result does not depend on how
  * the system schedules the threads, also if the evaluations are not exact. The calling thread does it as if it were the
  * only one, and has the last group, so that the model and its solvers are left in the same state as without threads. */
@@ -251,17 +266,19 @@ static void evaluate_part(void* data, int thread) {
     const jmi_ode_parallel_t* parallel = J->problem->parallel;
     double* x = J->thread_work + 2 * (size_t)J->n * thread;
     double* f = x + J->n;
-    int g, failed;
+    int g, first, last, failed;
 
     if (thread > 0) memcpy(x, J->states, J->n * sizeof(double));
     for (g = J->first_group; g < J->n_groups; g++) {
         if ((J->n_groups - 1 - g) % J->n_threads != thread) continue;
+        first = J->group_ptr[g];
+        last = J->group_ptr[g + 1];
         if (thread == 0) {
-            failed = evaluate_group(J->cv_mem, J, g, J->y, J->work) != 0;
+            failed = evaluate_columns(J->cv_mem, J, first, last, 1, J->y, J->work) != 0;
         } else {
-            perturb(J, g, x);
+            perturb(J, first, last, 1, x);
             failed = parallel->rhs_func(parallel->data, thread - 1, x, f) != 0;
-            finish_group(J, g, x, failed ? NULL : f);
+            finish_columns(J, first, last, 1, x, failed ? NULL : f);
         }
         J->group_failed[g] = (char)failed;
     }

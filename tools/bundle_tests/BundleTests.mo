@@ -161,6 +161,20 @@ package BundleTests
     end for;
     der(z) = 50 * (s - z);
   end LimitedStates;
+  model InitialPre "At the start u = 3, x = 6 and y = 7. From 0.5 on, u = 4, x = 14 and y = 22"
+    discrete Real u(start = 3, fixed = true);
+    discrete Real x(start = 1);
+    discrete Real y(start = 2);
+  initial equation
+    pre(x) = 2 * u;
+    pre(y) = x + 1;
+  equation
+    when time >= 0.5 then
+      u = pre(u) + 1;
+      x = pre(x) + 2 * u;
+      y = pre(y) + x + 1;
+    end when;
+  end InitialPre;
   model Table "ModelicaStandardTables. Linear interpolation of t^2 between 0, 1 and 2"
     Modelica.Blocks.Sources.CombiTimeTable table(table = [0, 0; 1, 1; 2, 4]);
     output Real y;

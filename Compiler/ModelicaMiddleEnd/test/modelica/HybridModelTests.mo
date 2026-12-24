@@ -712,9 +712,9 @@ Jacobian:
                 methodResult="
 --- Torn mixed system (Block 1) of 1 iteration variables and 3 solved variables ---
 Torn variables:
+  a
   d
   c
-  a
 
 Iteration variables:
   b (start=1.0)
@@ -723,9 +723,9 @@ Solved discrete variables:
   temp_1
 
 Torn equations:
+  a := if temp_1 and not pre(temp_1) then time + 0.5 else pre(a)
   d := if b > 2.0 then 2.0 elseif b < 1.0 then 1.0 else b
   c := if temp_1 and not pre(temp_1) then pre(a) + b else pre(c)
-  a := if temp_1 and not pre(temp_1) then time + 0.5 else pre(a)
 
 Continuous residual equations:
   - b = a + d ^ 2 - 2

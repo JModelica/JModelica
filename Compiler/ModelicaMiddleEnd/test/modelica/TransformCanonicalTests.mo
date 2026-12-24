@@ -7468,8 +7468,8 @@ Coefficient variability: constant
 Torn variables:
   a
   e
-  b
   c
+  b
 
 Iteration variables:
   d
@@ -7486,8 +7486,8 @@ Torn equations:
       c := b / 2;
     end if;
 
-    Assigned variables: b
-                        c
+    Assigned variables: c
+                        b
 
 Continuous residual equations:
   d = c * 2 + a
@@ -7501,7 +7501,7 @@ Jacobian:
   |0.0, 1.0, 0.0, 0.0, 0.0|
   |0.0, 0.0, 1.0, 0.0, 0.0|
   |0.0, 0.0, 0.0, 1.0, 0.0|
-  |-1.0, 0.0, 0.0, -2, 1.0|
+  |-1.0, 0.0, -2, 0.0, 1.0|
 -------------------------------
 ")})));
 end LinearBlockTest3;

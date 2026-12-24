@@ -36,8 +36,9 @@ from package_portable import sha256
 ROOT = Path(__file__).resolve().parent.parent
 
 # From the platform at the end of the name of the tree to what pip calls it. The
-# Linux one follows from the container that the runtime is built in, the macOS
-# ones from MACOSX_DEPLOYMENT_TARGET, both in .github/workflows/bundle.yml.
+# Linux one follows from the container that the runtime is built in, see
+# .github/workflows/bundle.yml, the macOS ones from JM_MACOS_VERSION in
+# cmake/macos-cross.cmake.
 PLATFORM_TAGS = {
     "linux-x86_64": "manylinux_2_28_x86_64",
     "linux-aarch64": "manylinux_2_28_aarch64",

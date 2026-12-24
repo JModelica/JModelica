@@ -30,6 +30,14 @@ Usage
     python tools/package_portable.py --version 2.15
 
 tools/check_bundle.py then checks that the result works.
+
+The macOS bundles can be made on Linux, with a runtime library built with
+cmake/macos-cross.cmake and a JDK for that Mac, which is unpacked but not run:
+
+    python tools/package_portable.py --version 2.15 --home build-macos/install \
+        --target-jdk jdk-21.0.13.1+2/Contents/Home
+
+tools/check_macos_bundle.py checks as much of it as is possible without a Mac.
 """
 
 from __future__ import annotations
@@ -38,6 +46,7 @@ import argparse
 import hashlib
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -50,7 +59,7 @@ from pathlib import Path
 JLINK_MODULES = ["java.base", "java.desktop", "jdk.zipfs"]
 
 
-def normalised_arch() -> str:
+def normalised_arch(machine: str) -> str:
     """Return a stable architecture name.
 
     ``platform.machine()`` reports the same architecture under several names
@@ -58,7 +67,7 @@ def normalised_arch() -> str:
     on Linux, ``arm64`` on macOS and ``aarch64`` on Linux for the same chip.
     Release asset names must not inherit that inconsistency.
     """
-    machine = platform.machine().lower()
+    machine = machine.lower()
     return {
         "amd64": "x86_64",
         "x64": "x86_64",
@@ -69,8 +78,8 @@ def normalised_arch() -> str:
     }.get(machine, machine)
 
 
-def normalised_os() -> str:
-    system = platform.system().lower()
+def normalised_os(system: str) -> str:
+    system = system.lower()
     return {"darwin": "macos"}.get(system, system)
 
 
@@ -79,12 +88,18 @@ def run(command: list[str]) -> None:
     subprocess.run(command, check=True)
 
 
-def build_runtime(destination: Path) -> None:
+def jdk_platform(jdk: Path) -> tuple[str, str]:
+    """The operating system and architecture that a JDK is for."""
+    release = (jdk / "release").read_text(encoding="utf-8")
+    values = dict(re.findall(r'^(\w+)="(.*)"$', release, re.MULTILINE))
+    return normalised_os(values["OS_NAME"]), normalised_arch(values["OS_ARCH"])
+
+
+def build_runtime(destination: Path, target_jdk: Path | None = None) -> None:
     """Build a minimal Java runtime with jlink.
 
-    jlink emits a runtime for the architecture of the JDK running it, so this
-    must run on the target platform. That is why the release matrix has a job
-    per platform rather than cross-building from one runner.
+    It is for the platform of the JDK that jlink is from, or of target_jdk, which has to
+    be of the same version.
     """
     jlink = shutil.which("jlink")
     if jlink is None:
@@ -96,12 +111,20 @@ def build_runtime(destination: Path) -> None:
     if destination.exists():
         shutil.rmtree(destination)
 
+    modules, strip = [], "--strip-debug"
+    if target_jdk is not None:
+        modules = ["--module-path", str(target_jdk / "jmods")]
+        # Not from the native libraries: objcopy only knows those of its own platform, and
+        # changing one breaks its signature, without which Apple silicon does not load it.
+        strip = "--strip-java-debug-attributes"
+
     run(
         [
             jlink,
+            *modules,
             "--add-modules",
             ",".join(JLINK_MODULES),
-            "--strip-debug",
+            strip,
             "--no-man-pages",
             "--no-header-files",
             "--compress=zip-6",
@@ -226,6 +249,8 @@ def main() -> int:
                         help="where the compiler jars are")
     parser.add_argument("--mingw-dir", type=Path, default=None,
                         help="a MinGW-w64 toolchain to include (Windows)")
+    parser.add_argument("--target-jdk", type=Path, default=None,
+                        help="a JDK of the platform that the bundle is for, if that is not this one")
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", type=Path, default=Path("dist"))
     parser.add_argument(
@@ -236,8 +261,11 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    target_os = normalised_os()
-    target_arch = normalised_arch()
+    if args.target_jdk is not None:
+        target_os, target_arch = jdk_platform(args.target_jdk)
+    else:
+        target_os = normalised_os(platform.system())
+        target_arch = normalised_arch(platform.machine())
     name = f"jmodelica-{args.version}-{target_os}-{target_arch}"
 
     print(f"Packaging {name}")
@@ -258,7 +286,7 @@ def main() -> int:
     print(f"  {count} file(s)")
 
     print("Building the Java runtime with jlink...")
-    build_runtime(staging / "runtime")
+    build_runtime(staging / "runtime", args.target_jdk)
 
     print("Collecting the compiler jars...")
     jars = sorted(args.compiler_dir.glob("*.jar")) if args.compiler_dir.is_dir() else []

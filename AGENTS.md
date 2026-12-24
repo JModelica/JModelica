@@ -179,10 +179,13 @@ JModelica must be hardware-agnostic and cross-platform. Every change is held to 
 
 - `meta` — actionlint on the workflows, `ruff` on Python, artifact/symlink
   guard. **This job is expected to pass and it is the one you must not break.**
-- `compiler`, `runtime`, `python` — real builds and tests on Linux, macOS and
-  Windows.
+- `compiler`, `python` — real builds and tests on Linux and Windows.
 - `bundles` — builds the archive for every platform and runs the end-to-end
-  check on it. A release is made by the same jobs.
+  check on it. A release is made by the same jobs. The macOS archives are built
+  and checked on Linux.
+- `macos` — runs the macOS archives, the runtime and the compiler on Macs.
+  GitHub often has none to give. Then the job "macOS / Result" says "not run on
+  a Mac", which is not a pass, and does not count as a failure.
 
 All of these pass on `master`. If one fails on your PR, your PR caused it.
 

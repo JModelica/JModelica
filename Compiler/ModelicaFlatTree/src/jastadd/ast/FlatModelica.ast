@@ -156,6 +156,14 @@ FBooleanVariable : FVariable;
 FStringVariable : FVariable;
 
 /**
+ * FVariable of type Clock.
+ *
+ * Only exists until the clocked partitions have been converted to events, see
+ * ClockedPartitions.jrag.
+ */
+FClockVariable : FVariable;
+
+/**
  * FVariable of type Enumeration.
  */
 FEnumVariable : FVariable ::= Enum:FAccess /Type:FType/;
@@ -315,6 +323,11 @@ FBooleanType : FPrimitiveType;
  * Class representing the primitive type String.
  */
 FStringType : FPrimitiveType;
+
+/**
+ * Class representing the primitive type Clock.
+ */
+FClockType : FPrimitiveType;
 
 /**
  * Class representing an enumeration type.
@@ -1341,6 +1354,60 @@ FSpatialDistIndicator    : FIndicatorExp;
  * Sample built-in function.
  */
 FSampleExp : FBuiltInFunctionCall ::= Offset:FExp Interval:FExp;
+
+/**
+ * Base class for the synchronous language elements (Modelica Language
+ * Specification, chapter 16).
+ *
+ * These expressions only exist until the clocked partitions have been converted
+ * to events, see ClockedPartitions.jrag.
+ */
+abstract FClockedExp : FBuiltInFunctionCall;
+
+/**
+ * Clock constructor.
+ *
+ * Which clock it constructs depends on the type of the first argument:
+ *   Clock()                              inferred clock
+ *   Clock(intervalCounter, resolution)   Integer, rational interval clock
+ *   Clock(interval)                      Real, real interval clock
+ *   Clock(condition, startInterval)      Boolean, event clock
+ *   Clock(c, solverMethod)               Clock, clock with a solver method
+ */
+FClockConstructor : FClockedExp ::= [First:FExp] [Second:FExp];
+
+/**
+ * Base class for the synchronous operators that work on the elements of their
+ * first argument.
+ */
+abstract FClockedUnary : FClockedExp ::= FExp;
+
+FPreviousExp      : FClockedUnary;
+FHoldExp          : FClockedUnary;
+FNoClockExp       : FClockedUnary;
+FClockedSampleExp : FClockedUnary ::= [Clock:FExp];
+
+/**
+ * Base class for the sub-clock conversion operators.
+ *
+ * Factor is the sampling factor or, for the shift operators, the counter.
+ */
+abstract FSubClockExp : FClockedUnary ::= [Factor:FExp] [Resolution:FExp];
+
+FSubSampleExp   : FSubClockExp;
+FSuperSampleExp : FSubClockExp;
+FShiftSampleExp : FSubClockExp;
+FBackSampleExp  : FSubClockExp;
+
+/**
+ * Base class for the operators that describe the current tick of a clock.
+ *
+ * The argument is only used to infer the clock.
+ */
+abstract FTickExp : FClockedExp ::= [FExp];
+
+FIntervalExp  : FTickExp;
+FFirstTickExp : FTickExp;
 
 /**
  * Built-in functions that return flags describing the simulation state.

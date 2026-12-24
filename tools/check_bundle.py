@@ -78,6 +78,14 @@ CASES = [
          parameters={"_events_default_tol": 0.1}, tolerance=None),
     Case("BundleTests.Bounce", "cs", "1.0", 1.0, {"firstImpact": (math.sqrt(2.2 / 9.81), 1e-4)},
          parameters={"_events_tol_factor": 1e5}),
+    # The last ticks before 0.95 s are at 0.9 s, and at 0.8 s for the clock that is four times slower
+    *(Case("BundleTests.Clocks", target, fmi, 0.95,
+           {"x": (0.95 * 0.9 ** 9, 1e-5), "f": (1 - 0.9 ** 9, 1e-9), "df": (2 * 0.9 ** 9, 1e-9),
+            "n": (10, 0), "slow": (9, 0)})
+      for target, fmi in (("me", "2.0"), ("cs", "2.0"), ("cs", "1.0"))),
+    Case("BundleTests.ClockedLoop", "cs", "2.0", 0.25, {"held": (1.5, 1e-5)}),
+    Case("BundleTests.ClockedLoop", "cs", "2.0", 0.25, {"held": (0.375 ** (1 / 3), 1e-5), "y": (0.5, 1e-5)},
+         parameters={"a": 0.0}),
     Case("BundleTests.Table", "me", "2.0", 1.5, {"y": (2.5, 1e-6)}),
     Case("BundleTests.Table4", "cs", "2.0", 1.5, {"y": (2.5, 1e-6), "last": (2.0, 1e-9)}),
     # The filter's DC gain is one half. By 60 s the step response has settled.

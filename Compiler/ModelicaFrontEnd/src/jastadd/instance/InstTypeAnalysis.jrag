@@ -54,6 +54,8 @@ aspect InstTypeAnalysis {
             return fBooleanScalarType();
         else if (isString()) 
             return fStringScalarType();
+        else if (isClock()) 
+            return fClockScalarType();
         else if (isExternalObject())
             return new FExternalObjectType(Size.SCALAR, "ExternalObject", new FAccessString("ExternalObject.constructor"), new FAccessString("ExternalObject.destructor"));
         return fUnknownType();
@@ -202,6 +204,7 @@ aspect InstTypeAnalysis {
     syn boolean InstNode.isInteger()         = false;
     syn boolean InstNode.isBoolean()         = false;
     syn boolean InstNode.isString()          = false;
+    syn boolean InstNode.isClock()           = false;
     syn boolean InstNode.isEnum()            = false;
     syn boolean InstNode.isExternalObject()  = false;
     syn boolean InstNode.isPartialFunction() = false;
@@ -210,6 +213,7 @@ aspect InstTypeAnalysis {
     eq InstPrimitive.isInteger()        = myInstClass().isInteger();
     eq InstPrimitive.isBoolean()        = myInstClass().isBoolean();
     eq InstPrimitive.isString()         = myInstClass().isString();
+    eq InstPrimitive.isClock()          = myInstClass().isClock();
     eq InstPrimitive.isEnum()           = myInstClass().isEnum();
     eq InstEnum.isEnum()                = true;
     eq InstExternalObject.isExternalObject() = true;
@@ -219,6 +223,7 @@ aspect InstTypeAnalysis {
     eq InstClassDecl.isInteger() = finalClass().primitiveName().equals("Integer");
     eq InstClassDecl.isBoolean() = finalClass().primitiveName().equals("Boolean");
     eq InstClassDecl.isString()  = finalClass().primitiveName().equals("String");
+    eq InstClassDecl.isClock()   = finalClass().primitiveName().equals("Clock");
     eq InstClassDecl.isEnum()    = extendsEnum();
     eq InstClassDecl.isPartialFunction() = isPartial() && isFunction();
     
@@ -230,6 +235,8 @@ aspect InstTypeAnalysis {
         myInstClass().finalClass().primitiveName().equals("BooleanType");
     eq InstBuiltIn.isString() = 
         myInstClass().finalClass().primitiveName().equals("StringType");
+    eq InstBuiltIn.isClock() = 
+        myInstClass().finalClass().primitiveName().equals("ClockType");
 
     syn CommonType InstAssignable.commonType() = type();
     

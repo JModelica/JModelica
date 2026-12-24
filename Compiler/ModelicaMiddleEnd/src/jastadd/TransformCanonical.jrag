@@ -112,6 +112,7 @@ aspect TransformCanonical {
             transformations.add(new scalarize());
             transformations.add(new MakeReinitedVarsStates());
             transformations.add(new enableIfEquationElimination());
+            transformations.add(new convertClockedPartitions());
             transformations.add(new enableStreamsRewrite());
             transformations.add(new ExtractEventGeneratingExpressions());
             transformations.add(new GenerateEventIndicators());

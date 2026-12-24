@@ -1519,6 +1519,8 @@ aspect Flattening {
             return new FBooleanVariable();
         } else if (isString()) {
             return new FStringVariable();
+        } else if (isClock()) {
+            return new FClockVariable();
         } else if (isEnum()) {
             FEnumVariable fv = new FEnumVariable();
             fv.setEnum(new FAccessString(myInstClass().actualInstClass().qualifiedName()));

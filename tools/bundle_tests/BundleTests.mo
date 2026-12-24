@@ -104,6 +104,40 @@ package BundleTests
     end when;
   end Bounce;
 
+  model Clocks "Clocked partitions. At the k-th tick, counted from 0, x = 0.9 ^ k and f = 1 - 0.9 ^ k"
+    Real x(start = 1, fixed = true);
+    Real u;
+    Real f(start = 0);
+    Real df "The derivative of f, from index reduction";
+    Real fd;
+    Integer n(start = 0);
+    discrete Real slow;
+  equation
+    u = -sample(x, Clock(1, 10));
+    der(x) = hold(u);
+    when Clock(Clock(1, 10), solverMethod = "ExplicitEuler") then
+      der(f) = sample(1.0) - f;
+      fd = 2 * f;
+      der(fd) = df;
+    end when;
+    when Clock(1, 10) then
+      n = previous(n) + 1;
+    end when;
+    slow = subSample(n, 4);
+  end Clocks;
+
+  model ClockedLoop "x = 1.5 with a = 2. With a = 0 the first equation does not give x, and x ^ 3 = 0.375"
+    parameter Real a = 2;
+    Real x(start = 1);
+    Real y;
+    Real s;
+    Real held;
+  equation
+    s = sample(1.0, Clock(1, 10));
+    y = 0.5 * s - a * x;
+    x ^ 3 + y = 0.875 * s;
+    held = hold(x);
+  end ClockedLoop;
   model Table "ModelicaStandardTables. Linear interpolation of t^2 between 0, 1 and 2"
     Modelica.Blocks.Sources.CombiTimeTable table(table = [0, 0; 1, 1; 2, 4]);
     output Real y;

@@ -1090,6 +1090,14 @@ aspect Scalarization {
         return createNode(getFExp().scalarRecordFExp(s, suffix));
     }
 
+    public FExp FClockedUnary.scalarRecordFExp(final Scalarizer s, final FAccess suffix) {
+        return mapArguments(new ClockedArgumentMapper() {
+            public FExp map(FExp arg) {
+                return arg == getFExp() ? arg.scalarRecordFExp(s, suffix) : arg.scalarize(s);
+            }
+        });
+    }
+
     public FExp FIfExp.scalarRecordFExp(Scalarizer s, FAccess suffix) {
         FIfExp res = new FIfExp();
         res.setIfExp(getIfExp().scalarize(s));
@@ -1933,6 +1941,14 @@ aspect Scalarization {
 
     public FReinit FReinit.scalarizeExp(Scalarizer s) {
         return new FReinit(getVar().scalarize(s), getFExp().scalarize(s));
+    }
+
+    public FExp FClockedExp.scalarizeExp(final Scalarizer s) {
+        return mapArguments(new ClockedArgumentMapper() {
+            public FExp map(FExp arg) {
+                return arg.scalarize(s);
+            }
+        });
     }
 
     public FDelayExp FDelayExp.scalarizeExp(Scalarizer s) {

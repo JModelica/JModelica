@@ -1,0 +1,2463 @@
+/*
+    Copyright (C) 2026 JModelica.org contributors
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, version 3 of the License.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+import java.util.IdentityHashMap;
+import java.util.TreeSet;
+
+/**
+ * Clock partitioning and clock inference (Modelica Language Specification, chapter 16).
+ *
+ * The equations are divided into partitions, a clock is found for each clocked partition, and the
+ * clocked partitions are rewritten to equations that are only active at the ticks of their clocks.
+ * What remains is a hybrid model without anything that is specific to clocks, so no other part of
+ * the compiler, the generated code or the runtime needs to know about them:
+ *
+ *  - Partitions that are connected with sub-clock conversion operators share one source of events.
+ *    That is sample() for periodic clocks, a time event at a computed time for clocks with a variable
+ *    interval, and the condition for event clocks.
+ *  - A partition that is not active at each of those events counts them with an Integer variable.
+ *    Clocks that tick at the same time therefore tick at the same event, whatever the rounding errors.
+ *  - The variables of a clocked partition are discrete and keep their values between the ticks.
+ *    previous(x) and sample(x) become pre(x). The other conversion operators become the variable,
+ *    since they give the latest value.
+ */
+aspect ClockedPartitions {
+
+    coll ArrayList<FClockedExp> FClass.clockedExps() [new ArrayList<FClockedExp>()] with add root FClass;
+    FClockedExp contributes this to FClass.clockedExps() for myFClass();
+
+    syn boolean FClass.usesClocks() {
+        if (!clockedExps().isEmpty()) {
+            return true;
+        }
+        for (FVariable fv : getFVariables()) {
+            if (fv.isClock()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public class FClass {
+        /**
+         * Replaces the clocked partitions with equations that are active at events.
+         */
+        public class convertClockedPartitions extends Transformation {
+            public void perform() {
+                if (usesClocks()) {
+                    new ClockedPartitioner(FClass.this).convert();
+                    change();
+                    breakOnErrors();
+                }
+            }
+        }
+    }
+
+    public static final SimpleProblemProducer ASTNode.CLOCKED_AND_UNCLOCKED =
+            new SimpleErrorProducer("CLOCKED_AND_UNCLOCKED", ProblemKind.SEMANTIC,
+                    "The operator %s requires that this is in a clocked partition, but it is in the same partition as %s, "
+                    + "which must not be clocked. Use sample() and hold() to connect clocked and unclocked partitions");
+    public static final SimpleProblemProducer ASTNode.INCONSISTENT_CLOCKS =
+            new SimpleErrorProducer("INCONSISTENT_CLOCKS", ProblemKind.SEMANTIC,
+                    "The clocks of the partition that contains %s can not be satisfied at the same time: %s");
+    public static final SimpleProblemProducer ASTNode.CLOCK_STARTS_TOO_EARLY =
+            new SimpleErrorProducer("CLOCK_STARTS_TOO_EARLY", ProblemKind.SEMANTIC,
+                    "The clock of the partition that contains %s would start before its base clock");
+    public static final SimpleProblemProducer ASTNode.CLOCK_NOT_DIVISIBLE =
+            new SimpleErrorProducer("CLOCK_NOT_DIVISIBLE", ProblemKind.SEMANTIC,
+                    "The clock of the partition that contains %s has ticks between those of its base clock. "
+                    + "That is only possible if the base clock is periodic");
+    public static final SimpleProblemProducer ASTNode.CLOCK_FACTOR_NOT_INFERRED =
+            new SimpleErrorProducer("CLOCK_FACTOR_NOT_INFERRED", ProblemKind.SEMANTIC,
+                    "Could not infer an integer factor for the operator %s");
+    public static final SimpleProblemProducer ASTNode.CLOCK_NOT_INFERRED =
+            new SimpleWarningProducer("CLOCK_NOT_INFERRED", ProblemKind.SEMANTIC,
+                    "Could not infer a clock for the partition that contains %s, using Clock(1.0)");
+    public static final SimpleProblemProducer ASTNode.CLOCK_INTERVAL_NOT_POSITIVE =
+            new SimpleErrorProducer("CLOCK_INTERVAL_NOT_POSITIVE", ProblemKind.SEMANTIC,
+                    "The interval of a clock must be positive: %s");
+    public static final SimpleProblemProducer ASTNode.CLOCK_ARGUMENT_NOT_EVALUATED =
+            new SimpleErrorProducer("CLOCK_ARGUMENT_NOT_EVALUATED", ProblemKind.SEMANTIC,
+                    "Could not evaluate the argument %s of the operator %s during compilation");
+    public static final SimpleProblemProducer ASTNode.CLOCKED_PARTITION_SINGULAR =
+            new SimpleErrorProducer("CLOCKED_PARTITION_SINGULAR", ProblemKind.SEMANTIC,
+                    "The clocked partition that contains %s is structurally singular, "
+                    + "the following variables could not be matched to any equation: %s, "
+                    + "and the following equations could not be matched to any variable: %s");
+    public static final SimpleProblemProducer ASTNode.CLOCKED_PARTITION_INDEX =
+            new SimpleErrorProducer("CLOCKED_PARTITION_INDEX", ProblemKind.SEMANTIC,
+                    "Index reduction failed for the clocked partition that contains %s: %s");
+
+    public static final SimpleProblemProducer ASTNode.CLOCKED_INPUT_DIFFERENTIATED =
+            new SimpleErrorProducer("CLOCKED_INPUT_DIFFERENTIATED", ProblemKind.SEMANTIC,
+                    "The clocked partition that contains %s needs the derivative of %s, which does not exist. Use a filter, or a sampled value of the derivative");
+
+    public static final SimpleProblemProducer ASTNode.CLOCKED_PARTITION_INITIAL =
+            new SimpleErrorProducer("CLOCKED_PARTITION_INITIAL", ProblemKind.SEMANTIC,
+                    "The initial conditions of the clocked partition that contains %s do not fit its equations, "
+                    + "the following variables could not be matched to any equation: %s, "
+                    + "and the following equations could not be matched to any variable: %s");
+    public static final SimpleProblemProducer ASTNode.CLOCKED_PARTITION_NO_SOLVER_METHOD =
+            new SimpleErrorProducer("CLOCKED_PARTITION_NO_SOLVER_METHOD", ProblemKind.SEMANTIC,
+                    "The clocked partition that contains %s is a continuous-time one because of %s, but has no solver method. "
+                    + "Use Clock(c, solverMethod=...) to give it one, or sample() for values from outside the partition");
+    public static final SimpleProblemProducer ASTNode.CLOCKED_PARTITION_SEVERAL_SOLVER_METHODS =
+            new SimpleErrorProducer("CLOCKED_PARTITION_SEVERAL_SOLVER_METHODS", ProblemKind.SEMANTIC,
+                    "The clocked partition that contains %s has more than one solver method: %s");
+    public static final SimpleProblemProducer ASTNode.UNKNOWN_SOLVER_METHOD =
+            new SimpleWarningProducer("UNKNOWN_SOLVER_METHOD", ProblemKind.SEMANTIC,
+                    "The solver method \"%s\" is not supported in clocked partitions, using \"%s\" for the partition that contains %s. "
+                    + "The supported methods are %s");
+    public static final SimpleProblemProducer ASTNode.UNSUPPORTED_IN_CLOCKED_PARTITION =
+            new SimpleErrorProducer("UNSUPPORTED_IN_CLOCKED_PARTITION", ProblemKind.COMPLIANCE,
+                    "%s are not supported in clocked partitions");
+    public static final SimpleProblemProducer ASTNode.CLOCKED_IN_INITIAL_EQUATION =
+            new SimpleErrorProducer("CLOCKED_IN_INITIAL_EQUATION", ProblemKind.SEMANTIC,
+                    "Variables in clocked partitions can not be used in initial equations: %s");
+
+    /**
+     * An exact fraction. The factors in the specification may be up to 2^63, so results that do not fit
+     * give an ArithmeticException.
+     */
+    public class ClockRational implements Comparable<ClockRational> {
+
+        public static final ClockRational ZERO = new ClockRational(0, 1);
+        public static final ClockRational ONE  = new ClockRational(1, 1);
+
+        private final long num;
+        private final long den;
+
+        public ClockRational(long num, long den) {
+            long g = gcd(Math.abs(num), Math.abs(den));
+            if (den < 0) {
+                g = -g;
+            }
+            this.num = num / g;
+            this.den = den / g;
+        }
+
+        private static long gcd(long a, long b) {
+            while (b != 0) {
+                long r = a % b;
+                a = b;
+                b = r;
+            }
+            return a;
+        }
+
+        public ClockRational mul(ClockRational o) {
+            // Reduce first to keep the intermediate values small
+            ClockRational a = new ClockRational(num, o.den);
+            ClockRational b = new ClockRational(o.num, den);
+            return new ClockRational(Math.multiplyExact(a.num, b.num), Math.multiplyExact(a.den, b.den));
+        }
+
+        public ClockRational div(ClockRational o) {
+            return mul(new ClockRational(o.den, o.num));
+        }
+
+        public ClockRational add(ClockRational o) {
+            long g = gcd(den, o.den);
+            long den2 = Math.multiplyExact(den, o.den / g);
+            return new ClockRational(Math.addExact(Math.multiplyExact(num, o.den / g), Math.multiplyExact(o.num, den / g)), den2);
+        }
+
+        public ClockRational neg() {
+            return new ClockRational(-num, den);
+        }
+
+        public ClockRational sub(ClockRational o) {
+            return add(o.neg());
+        }
+
+        /**
+         * The greatest fraction that both are integer multiples of.
+         */
+        public ClockRational gcd(ClockRational o) {
+            if (num == 0) {
+                return o;
+            } else if (o.num == 0) {
+                return this;
+            }
+            long g = gcd(den, o.den);
+            return new ClockRational(gcd(Math.multiplyExact(num, o.den / g), Math.multiplyExact(o.num, den / g)),
+                    Math.multiplyExact(den, o.den / g));
+        }
+
+        public int compareTo(ClockRational o) {
+            return Long.signum(sub(o).num);
+        }
+
+        public boolean equals(Object o) {
+            return o instanceof ClockRational && ((ClockRational) o).num == num && ((ClockRational) o).den == den;
+        }
+
+        public int hashCode() {
+            return Long.valueOf(31 * num + den).hashCode();
+        }
+
+        public boolean isInteger() { return den == 1; }
+        public boolean isOne()     { return num == 1 && den == 1; }
+        public int     sign()      { return Long.signum(num); }
+        public long    longValue() { return num / den; }
+        public double  doubleValue() { return ((double) num) / den; }
+        public String  toString()  { return den == 1 ? Long.toString(num) : num + "/" + den; }
+    }
+
+    /**
+     * Performs the conversion, see the description of the aspect.
+     */
+    public class ClockedPartitioner {
+
+        private static final String[] SOLVER_METHODS = { "ExplicitEuler", "ExplicitMidPoint2", "ExplicitRungeKutta4",
+                "ImplicitEuler", "ImplicitTrapezoid" };
+        private static final String DEFAULT_SOLVER_METHOD = "ImplicitTrapezoid";
+
+        /** Where the ticks of a clock come from. */
+        private static final int RATIONAL = 0;
+        private static final int REAL     = 1;
+        private static final int VARIABLE = 2;
+        private static final int EVENT    = 3;
+
+        private static class Source {
+            int kind;
+            FClockConstructor node;
+            ClockRational interval;  // RATIONAL
+            FExp exp;                // REAL: interval, VARIABLE: interval (counter), EVENT: condition
+            FExp second;             // VARIABLE: resolution, EVENT: start interval, may be null
+        }
+
+        /** The ratio between the intervals of two partitions, and the difference between their first ticks. */
+        private static class Relation {
+            Partition from;
+            Partition to;
+            FClockedExp node;
+            boolean related;         // false for noClock()
+            boolean superSample;     // for when the factor is to be inferred
+            ClockRational ratio;     // interval of to / interval of from, null if it is to be inferred
+            ClockRational shift;     // first tick of to - first tick of from, in intervals of from
+        }
+
+        /** A connected component of variables and equations. Also a node in the union-find structure that finds them. */
+        private static class Partition {
+            Partition parent;
+            ArrayList<FVariable> variables        = new ArrayList<FVariable>();
+            ArrayList<FAbstractEquation> equations = new ArrayList<FAbstractEquation>();
+            ArrayList<Source> sources             = new ArrayList<Source>();
+            ArrayList<Relation> relations         = new ArrayList<Relation>();
+            ArrayList<String> methods             = new ArrayList<String>();
+            FExp clockedBy;
+            FExp unclockedBy;
+            boolean continuous;
+            String continuousBy;
+            ArrayList<FAbstractEquation> initialEquations = new ArrayList<FAbstractEquation>();
+
+            // Results of the inference, relative to the base clock
+            int group = -1;
+            ClockRational ratio;
+            ClockRational shift;
+            BaseClock base;
+            String method;
+
+            // Generated variables
+            FVariable tick;
+            FVariable started;
+            FVariable lastTick;
+
+            // Which equation gives which variable
+            final Map<String,FVariable> unknowns = new LinkedHashMap<String,FVariable>();
+            Matching matching;
+
+            Partition find() {
+                Partition p = this;
+                while (p.parent != null) {
+                    p = p.parent;
+                }
+                Partition q = this;
+                while (q.parent != null) {
+                    Partition next = q.parent;
+                    q.parent = p;
+                    q = next;
+                }
+                return p;
+            }
+
+            boolean isClocked() {
+                return clockedBy != null;
+            }
+
+            /** Something to call the partition in messages. */
+            String description() {
+                for (FVariable fv : variables) {
+                    if (!fv.name().startsWith(PREFIX)) {
+                        return fv.name();
+                    }
+                }
+                return equations.isEmpty() ? "Clock()" : equations.get(0).toString().trim();
+            }
+
+            /** Where to report problems. */
+            ASTNode location() {
+                return clockedBy;
+            }
+        }
+
+        /** A set of partitions with related clocks. */
+        private static class BaseClock {
+            ArrayList<Partition> partitions = new ArrayList<Partition>();
+            Source source;
+            ClockRational grid;      // time between the events, in base intervals
+            ClockRational start;     // time of the first event, in base intervals
+            FVariable tick;
+        }
+
+        /** Prefix of the names of all generated variables. */
+        private static final String PREFIX = "_clock_";
+
+        private final FClass fclass;
+        private final Map<String,FVariable> variables   = new LinkedHashMap<String,FVariable>();
+        private final Map<String,Partition> varNodes    = new HashMap<String,Partition>();
+        private final ArrayList<FAbstractEquation> input = new ArrayList<FAbstractEquation>();
+        private final ArrayList<Partition> partitions   = new ArrayList<Partition>();
+        private final ArrayList<BaseClock> bases        = new ArrayList<BaseClock>();
+        private final ArrayList<FVariable> newVariables = new ArrayList<FVariable>();
+        private final ArrayList<FAbstractEquation> newEquations = new ArrayList<FAbstractEquation>();
+        private final ArrayList<FAbstractEquation> initialEquations = new ArrayList<FAbstractEquation>();
+        private final ArrayList<FAbstractEquation> newInitialEquations = new ArrayList<FAbstractEquation>();
+        private final Map<FExp,FExp> eventExps          = new IdentityHashMap<FExp,FExp>();
+        /** For each variable of a clocked partition, the others in the equation that gives its value. */
+        private final Map<String,Set<String>> dependencies = new HashMap<String,Set<String>>();
+        private FVariable startTime;
+        private int numGenerated = 0;
+        private boolean failed   = false;
+
+        public ClockedPartitioner(FClass fclass) {
+            this.fclass = fclass;
+        }
+
+        public void convert() {
+            for (FVariable fv : fclass.getFVariables()) {
+                variables.put(fv.name(), fv);
+            }
+            try {
+                splitClockedWhens();
+                extractArguments();
+                buildPartitions();
+                if (!failed) {
+                    inferClocks();
+                }
+                if (!failed) {
+                    generate();
+                }
+            } catch (ArithmeticException e) {
+                fclass.error("The factors between the clocks are too large");
+                failed = true;
+            }
+            if (!failed) {
+                finish();
+            }
+        }
+
+        private void fail() {
+            failed = true;
+        }
+
+        /* ======================================================== *
+         *  Preparation: one equation per node, simple arguments.   *
+         * ======================================================== */
+
+        /**
+         * Replace "when clock then equations" with the equations.
+         *
+         * The connection to the clock is kept with an extra clock variable: The equations are put in a
+         * list in the map with that variable.
+         */
+        private final Map<FAbstractEquation,FVariable> whenClocks = new IdentityHashMap<FAbstractEquation,FVariable>();
+
+        private void splitClockedWhens() {
+            boolean changed = false;
+            ArrayList<FAbstractEquation> eqns = new ArrayList<FAbstractEquation>();
+            for (FAbstractEquation eqn : fclass.getFAbstractEquations()) {
+                if (eqn.isClockedWhen()) {
+                    FWhenEquation when = (FWhenEquation) eqn;
+                    FVariable clock = createVariable(FClockType.SCALAR, "when", Variability.DISCRETE);
+                    FAbstractEquation def = new FEquation(clock.createAccessExp(), when.getTest());
+                    def.setLocation(when);
+                    eqns.add(def);
+                    for (FAbstractEquation e : when.getFAbstractEquations()) {
+                        whenClocks.put(e, clock);
+                        eqns.add(e);
+                    }
+                    changed = true;
+                } else {
+                    eqns.add(eqn);
+                }
+            }
+            if (changed) {
+                fclass.setFAbstractEquationList(new List<FAbstractEquation>(eqns));
+                fclass.flushAllRecursive();
+            }
+            for (FAbstractEquation eqn : fclass.getFAbstractEquations()) {
+                input.add(eqn);
+            }
+        }
+
+        private FVariable createVariable(FType type, String name, TypePrefixVariability variability) {
+            String full;
+            do {
+                full = PREFIX + (++numGenerated) + "_" + name;
+            } while (variables.containsKey(full));
+            FVariable fv = type.createFVariable(VisibilityType.PUBLIC, new FAccessFull(full), variability);
+            newVariables.add(fv);
+            variables.put(full, fv);
+            return fv;
+        }
+
+        private void setStart(FVariable fv, FExp start) {
+            fv.setAttribute(FAttribute.START, fv.type().name(), start);
+            fv.setFixedAttribute(true);
+        }
+
+        /** The type of an expression. Takes into account that generated variables are not in the class yet. */
+        private FType typeOf(FExp exp) {
+            if (isVariable(exp)) {
+                FVariable fv = variables.get(((FAccessExp) exp).getFAccess().name());
+                if (fv != null) {
+                    return fv.type();
+                }
+            } else if (exp instanceof FClockedUnary) {
+                return typeOf(((FClockedUnary) exp).getFExp());
+            }
+            return exp.type();
+        }
+
+        private static boolean isVariable(FExp exp) {
+            return exp instanceof FAccessExp && !(exp instanceof FPreExp) && !(exp instanceof FAbstractDerExp);
+        }
+
+        /**
+         * Make sure that the arguments that are in another partition than the operator are variables or
+         * parameter expressions.
+         *
+         * All information that depends on the types and variabilities of expressions is collected before
+         * anything is changed.
+         */
+        private void extractArguments() {
+            Map<FExp,FType> toExtract = new IdentityHashMap<FExp,FType>();
+            for (FAbstractEquation eqn : input) {
+                findArguments(eqn, toExtract);
+            }
+            for (FAbstractEquation eqn : new ArrayList<FAbstractEquation>(input)) {
+                extractArguments(eqn, toExtract);
+            }
+        }
+
+        /** The expressions that were replaced with variables, for use in messages. */
+        private final Map<String,String> extracted = new HashMap<String,String>();
+
+        /** Undo the replacement of arguments in a message. */
+        private String original(String text) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\bpre\\(([^()]*)\\)").matcher(text);
+            StringBuffer res = new StringBuffer();
+            while (m.find()) {
+                Partition p = varNodes.get(m.group(1));
+                String name = p == null || p.find().isClocked() ? "previous(" : "sample(";
+                m.appendReplacement(res, java.util.regex.Matcher.quoteReplacement(name + m.group(1) + ")"));
+            }
+            m.appendTail(res);
+            text = res.toString();
+            if (text.contains(PREFIX)) {
+                for (Map.Entry<String,String> e : extracted.entrySet()) {
+                    text = text.replaceAll("\\b" + e.getKey() + "\\b", java.util.regex.Matcher.quoteReplacement(e.getValue()));
+                }
+            }
+            return text;
+        }
+
+        private ArrayList<String> original(ArrayList<String> texts) {
+            ArrayList<String> res = new ArrayList<String>();
+            for (String text : texts) {
+                res.add(original(text));
+            }
+            return res;
+        }
+
+        private void findArguments(ASTNode node, Map<FExp,FType> toExtract) {
+            FExp arg = null;
+            if (node instanceof FClockedUnary) {
+                arg = ((FClockedUnary) node).getFExp();
+                if (arg.type().isClock()) {
+                    arg = null;
+                }
+            } else if (node instanceof FClockConstructor && ((FClockConstructor) node).hasFirst()) {
+                arg = ((FClockConstructor) node).getFirst();
+                if (arg.type().isClock()) {
+                    arg = null;
+                }
+            } else if (node instanceof FRelExp || node instanceof FEventGenExp) {
+                FExp exp = (FExp) node;
+                if (exp.hasEventGeneratingType()) {
+                    eventExps.put(exp, exp);
+                }
+            }
+            if (arg != null && !isVariable(arg) && !arg.variability().parameterOrLess()) {
+                toExtract.put(arg, arg.type().scalarType());
+            }
+            for (int i = 0; i < node.getNumChild(); i++) {
+                findArguments(node.getChild(i), toExtract);
+            }
+        }
+
+        private void extractArguments(ASTNode node, Map<FExp,FType> toExtract) {
+            for (int i = 0; i < node.getNumChild(); i++) {
+                ASTNode child = node.getChild(i);
+                extractArguments(child, toExtract);
+                FType type = child instanceof FExp ? toExtract.get((FExp) child) : null;
+                if (type != null) {
+                    FVariable fv = createVariable(type, "arg", Variability.CONTINUOUS);
+                    extracted.put(fv.name(), child.toString());
+                    node.setChild(fv.createAccessExp(), i);
+                    FAbstractEquation eqn = new FEquation(fv.createAccessExp(), (FExp) child);
+                    eqn.setLocation(node);
+                    input.add(eqn);
+                }
+            }
+        }
+
+        /* ============== *
+         *  Partitioning  *
+         * ============== */
+
+        private Partition newNode() {
+            Partition p = new Partition();
+            partitions.add(p);
+            return p;
+        }
+
+        private Partition union(Partition a, Partition b) {
+            a = a.find();
+            b = b.find();
+            if (a == b) {
+                return a;
+            }
+            b.parent = a;
+            return a;
+        }
+
+        /** The node of a variable, or null if it is a parameter. */
+        private Partition varNode(String name) {
+            FVariable fv = variables.get(name);
+            if (fv == null || fv.variability().parameterOrLess()) {
+                return null;
+            }
+            Partition p = varNodes.get(name);
+            if (p == null) {
+                p = newNode();
+                p.variables.add(fv);
+                varNodes.put(name, p);
+            }
+            return p;
+        }
+
+        private Partition varNode(FExp exp) {
+            return exp instanceof FAccessExp ? varNode(((FAccessExp) exp).getFAccess().name()) : null;
+        }
+
+        private void markClocked(Partition p, FExp by) {
+            if (p != null && p.clockedBy == null) {
+                p.clockedBy = by;
+            }
+        }
+
+        private void markUnclocked(Partition p, FExp by) {
+            if (p != null && p.unclockedBy == null) {
+                p.unclockedBy = by;
+            }
+        }
+
+        private void buildPartitions() {
+            for (FAbstractEquation eqn : input) {
+                Partition p = newNode();
+                p.equations.add(eqn);
+                FVariable clock = whenClocks.get(eqn);
+                if (clock != null) {
+                    union(p, varNode(clock.name()));
+                }
+                visit(eqn, p);
+            }
+            for (FVariable fv : variables.values()) {
+                if (fv.isClock()) {
+                    varNode(fv.name());
+                }
+            }
+
+            // Collect everything in the representatives
+            ArrayList<Partition> merged = new ArrayList<Partition>();
+            for (Partition p : partitions) {
+                Partition rep = p.find();
+                if (rep == p) {
+                    merged.add(p);
+                } else {
+                    rep.variables.addAll(p.variables);
+                    rep.equations.addAll(p.equations);
+                    rep.sources.addAll(p.sources);
+                    rep.relations.addAll(p.relations);
+                    rep.methods.addAll(p.methods);
+                    rep.continuous |= p.continuous;
+                    rep.continuousBy = rep.continuousBy == null ? p.continuousBy : rep.continuousBy;
+                    markClocked(rep, p.clockedBy);
+                    markUnclocked(rep, p.unclockedBy);
+                }
+            }
+            partitions.clear();
+            partitions.addAll(merged);
+
+            for (Partition p : partitions) {
+                if (p.clockedBy != null && p.unclockedBy != null) {
+                    ASTNode.CLOCKED_AND_UNCLOCKED.invoke(p.clockedBy, p.clockedBy, p.unclockedBy);
+                    fail();
+                }
+                for (Relation r : p.relations) {
+                    r.from = r.from.find();
+                    r.to   = r.to.find();
+                }
+            }
+        }
+
+        /**
+         * Connect a partition to everything in an equation or expression that must have the same clock.
+         */
+        private void visit(ASTNode node, Partition p) {
+            if (node instanceof FClockedExp) {
+                visitClocked((FClockedExp) node, p);
+                return;
+            }
+            if (node instanceof FIfExp && typeOf((FExp) node).isClock()) {
+                union(p, clockNode((FExp) node));
+                return;
+            }
+            if (node instanceof FAccessExp) {
+                Partition v = varNode((FAccessExp) node);
+                if (v != null) {
+                    union(p, v);
+                }
+            }
+            if (isContinuousOperator(node)) {
+                p.continuous = true;
+                if (p.continuousBy == null) {
+                    p.continuousBy = node.toString();
+                }
+            }
+            for (int i = 0; i < node.getNumChild(); i++) {
+                visit(node.getChild(i), p);
+            }
+        }
+
+        /** 
+         * Does this make a clocked partition a discretized one, that needs a solver method? The variable time does, since 
+         * its derivative is one.
+         */
+        private boolean isContinuousOperator(ASTNode node) {
+            if (node instanceof FAbstractDerExp || node instanceof FPreExp) {
+                return varNode((FAccessExp) node) != null;
+            }
+            return node instanceof FTimeExp || node instanceof FEdgeExp || node instanceof FChangeExp
+                    || node instanceof FSimulationStateBuiltIn || isUnsupported(node);
+        }
+
+        /** The operators that have to be evaluated continuously. */
+        private static boolean isUnsupported(ASTNode node) {
+            return node instanceof FSampleExp || node instanceof FDelayExp || node instanceof FSpatialDistExp;
+        }
+
+        private void checkSupported(ASTNode node) {
+            if (isUnsupported(node)) {
+                ASTNode.UNSUPPORTED_IN_CLOCKED_PARTITION.invoke(node, "Operators that need the time between the ticks, such as " + original(node.toString()) + ",");
+                fail();
+                return;
+            }
+            for (int i = 0; i < node.getNumChild(); i++) {
+                checkSupported(node.getChild(i));
+            }
+        }
+
+        private void visitClocked(FClockedExp exp, Partition p) {
+            if (typeOf(exp).isClock()) {
+                union(p, clockNode(exp));
+            } else if (exp instanceof FTickExp) {
+                markClocked(p, exp);
+                if (((FTickExp) exp).hasFExp()) {
+                    visit(((FTickExp) exp).getFExp(), p);
+                }
+            } else {
+                FExp arg = ((FClockedUnary) exp).getFExp();
+                Partition u = varNode(arg);
+                if (exp instanceof FHoldExp) {
+                    markUnclocked(p, exp);
+                    markClocked(u, exp);
+                } else {
+                    markClocked(p, exp);
+                    if (exp instanceof FClockedSampleExp) {
+                        markUnclocked(u, exp);
+                        FClockedSampleExp sample = (FClockedSampleExp) exp;
+                        if (sample.hasClock()) {
+                            union(p, clockNode(sample.getClock()));
+                        }
+                    } else if (exp instanceof FPreviousExp) {
+                        if (u != null) {
+                            union(p, u);
+                        }
+                    } else if (u != null) {
+                        markClocked(u, exp);
+                        addRelation(exp, u, p);
+                    }
+                }
+            }
+        }
+
+        /** The node of an expression of type Clock. */
+        private Partition clockNode(FExp exp) {
+            Partition p;
+            if (exp instanceof FIfExp) {
+                FIfExp choice = (FIfExp) exp;
+                return clockNode(evaluate("if", choice.getIfExp()).booleanValue() ? choice.getThenExp() : choice.getElseExp());
+            } else if (exp instanceof FAccessExp) {
+                p = varNode(exp);
+                if (p == null) {
+                    p = newNode();
+                }
+                markClocked(p, exp);
+            } else {
+                p = newNode();
+                markClocked(p, exp);
+                if (exp instanceof FSubClockExp) {
+                    addRelation((FSubClockExp) exp, clockNode(((FSubClockExp) exp).getFExp()), p);
+                } else if (exp instanceof FClockConstructor) {
+                    addSource((FClockConstructor) exp, p);
+                }
+            }
+            return p;
+        }
+
+        private void addSource(FClockConstructor exp, Partition p) {
+            if (!exp.hasFirst()) {
+                return;
+            }
+            FExp first = exp.getFirst();
+            FType type = typeOf(first);
+            if (type.isClock()) {
+                Relation r = newRelation(exp, clockNode(first), p);
+                r.ratio = ClockRational.ONE;
+                String method = evaluate(exp, exp.getSecond()).stringValue();
+                if (method.length() > 0) {
+                    p.methods.add(method);
+                }
+                return;
+            }
+            Source s = new Source();
+            s.node   = exp;
+            s.exp    = first;
+            s.second = exp.hasSecond() ? exp.getSecond() : null;
+            if (type.isBoolean()) {
+                s.kind = EVENT;
+                markUnclocked(varNode(first), exp);
+            } else if (!first.variability().parameterOrLess()) {
+                s.kind = VARIABLE;
+                visit(first, p);
+            } else if (type.isInteger()) {
+                s.kind = RATIONAL;
+                int resolution = s.second == null ? 1 : evaluate(exp, s.second).intValue();
+                int counter    = evaluate(exp, first).intValue();
+                if (counter == 0) {
+                    return;  // To be inferred
+                }
+                if (failed || counter < 0 || resolution <= 0) {
+                    if (!failed) {
+                        ASTNode.CLOCK_INTERVAL_NOT_POSITIVE.invoke(exp, exp);
+                    }
+                    fail();
+                    return;
+                }
+                s.interval = new ClockRational(counter, resolution);
+            } else {
+                s.kind = REAL;
+                if (first.variability().knownParameterOrLess() && !(evaluate(exp, first).realValue() > 0)) {
+                    ASTNode.CLOCK_INTERVAL_NOT_POSITIVE.invoke(exp, exp);
+                    fail();
+                    return;
+                }
+            }
+            p.sources.add(s);
+        }
+
+        private CValue evaluate(Object exp, FExp arg) {
+            try {
+                CValue val = arg.ceval();
+                if (!val.isUnknown()) {
+                    return val;
+                }
+            } catch (ConstantEvaluationException e) {
+            }
+            ASTNode.CLOCK_ARGUMENT_NOT_EVALUATED.invoke(arg, arg, exp);
+            fail();
+            return arg.type().isString() ? (CValue) new CValueString("") : 
+                    arg.type().isBoolean() ? new CValueBoolean(true) : new CValueInteger(1);
+        }
+
+        private Relation newRelation(FClockedExp exp, Partition from, Partition to) {
+            Relation r = new Relation();
+            r.node    = exp;
+            r.from    = from;
+            r.to      = to;
+            r.related = true;
+            r.shift   = ClockRational.ZERO;
+            from.relations.add(r);
+            to.relations.add(r);
+            return r;
+        }
+
+        private void addRelation(FClockedExp exp, Partition from, Partition to) {
+            Relation r = newRelation(exp, from, to);
+            if (exp instanceof FNoClockExp) {
+                r.related = false;
+                return;
+            }
+            FSubClockExp sub = (FSubClockExp) exp;
+            int factor     = sub.hasFactor() ? evaluate(exp, sub.getFactor()).intValue() : 0;
+            int resolution = sub.hasResolution() ? evaluate(exp, sub.getResolution()).intValue() : 1;
+            if (exp instanceof FSubSampleExp) {
+                r.ratio = factor == 0 ? null : new ClockRational(factor, 1);
+            } else if (exp instanceof FSuperSampleExp) {
+                r.superSample = true;
+                r.ratio = factor == 0 ? null : new ClockRational(1, factor);
+            } else {
+                r.ratio = ClockRational.ONE;
+                r.shift = new ClockRational(exp instanceof FBackSampleExp ? -factor : factor, resolution);
+            }
+        }
+
+        /* ================= *
+         *  Clock inference  *
+         * ================= */
+
+        private void inferClocks() {
+            ArrayList<Partition> clocked = new ArrayList<Partition>();
+            for (Partition p : partitions) {
+                if (p.isClocked()) {
+                    clocked.add(p);
+                }
+            }
+            ArrayList<BaseClock> groups = findGroups(clocked);
+            while (!failed && inferFactors(clocked)) {
+                groups = findGroups(clocked);
+            }
+            if (failed) {
+                return;
+            }
+            for (BaseClock base : groups) {
+                bases.add(base);
+                finishBaseClock(base);
+            }
+            for (Partition p : clocked) {
+                inferSolverMethod(p);
+            }
+        }
+
+        /**
+         * Find the partitions that are connected by known factors, and their intervals relative to each other.
+         */
+        private ArrayList<BaseClock> findGroups(ArrayList<Partition> clocked) {
+            ArrayList<BaseClock> groups = new ArrayList<BaseClock>();
+            for (Partition p : clocked) {
+                p.base = null;
+            }
+            for (Partition root : clocked) {
+                if (root.base != null) {
+                    continue;
+                }
+                BaseClock group = new BaseClock();
+                groups.add(group);
+                root.base  = group;
+                root.ratio = ClockRational.ONE;
+                root.shift = ClockRational.ZERO;
+                group.partitions.add(root);
+                for (int i = 0; i < group.partitions.size(); i++) {
+                    Partition p = group.partitions.get(i);
+                    for (Relation r : p.relations) {
+                        if (!r.related || r.ratio == null) {
+                            continue;
+                        }
+                        Partition q;
+                        ClockRational ratio;
+                        ClockRational shift;
+                        if (r.from == p) {
+                            q = r.to;
+                            ratio = p.ratio.mul(r.ratio);
+                            shift = p.shift.add(r.shift.mul(p.ratio));
+                        } else {
+                            q = r.from;
+                            ratio = p.ratio.div(r.ratio);
+                            shift = p.shift.sub(r.shift.mul(ratio));
+                        }
+                        if (q.base == null) {
+                            q.base  = group;
+                            q.ratio = ratio;
+                            q.shift = shift;
+                            group.partitions.add(q);
+                        } else if (!q.ratio.equals(ratio) || !q.shift.equals(shift)) {
+                            ASTNode.INCONSISTENT_CLOCKS.invoke(r.node, q.description(), r.node);
+                            fail();
+                            return groups;
+                        }
+                    }
+                }
+                findSource(group);
+            }
+            return groups;
+        }
+
+        /**
+         * Select the source of ticks for a group of partitions, and make the ratios relative to it.
+         */
+        private void findSource(BaseClock group) {
+            Partition from = null;
+            for (Partition p : group.partitions) {
+                for (Source s : p.sources) {
+                    if (group.source == null || group.source.kind == REAL && s.kind == RATIONAL) {
+                        group.source = s;
+                        from = p;
+                    }
+                }
+            }
+            if (from == null) {
+                return;
+            }
+            ClockRational ratio = from.ratio;
+            ClockRational shift = from.shift;
+            for (Partition p : group.partitions) {
+                p.shift = p.shift.sub(shift).div(ratio);
+                p.ratio = p.ratio.div(ratio);
+            }
+            for (Partition p : group.partitions) {
+                for (Source s : p.sources) {
+                    if (s != group.source && !isConsistent(group.source, s, p)) {
+                        ASTNode.INCONSISTENT_CLOCKS.invoke(s.node, p.description(), group.source.node + ", " + s.node);
+                        fail();
+                        return;
+                    }
+                }
+            }
+        }
+
+        /** Does a source give the same ticks for its partition as the selected source? */
+        private boolean isConsistent(Source base, Source s, Partition p) {
+            if (p.shift.sign() != 0) {
+                return false;
+            }
+            if (base.kind == RATIONAL && s.kind == RATIONAL) {
+                return s.interval.equals(base.interval.mul(p.ratio));
+            }
+            if (p.ratio.isOne() && base.kind == s.kind && base.node.toString().equals(s.node.toString())) {
+                return true;
+            }
+            ClockRational a = knownInterval(base);
+            ClockRational b = knownInterval(s);
+            return a != null && b != null && b.equals(a.mul(p.ratio));
+        }
+
+        /**
+         * The interval of a periodic clock, or null if it is not known.
+         */
+        private ClockRational knownInterval(Source s) {
+            if (s.kind == RATIONAL) {
+                return s.interval;
+            } else if (s.kind == REAL) {
+                try {
+                    if (s.exp.variability().knownParameterOrLess()) {
+                        return toRational(s.exp.ceval().realValue());
+                    }
+                } catch (ConstantEvaluationException e) {
+                }
+            }
+            return null;
+        }
+
+        /** The simplest fraction that is the same floating point number, or null. */
+        private static ClockRational toRational(double x) {
+            for (long den = 1; den <= 1000000000L; den *= 10) {
+                double num = Math.rint(x * den);
+                if (num > 0 && num < 1e15 && num / den == x) {
+                    return new ClockRational((long) num, den);
+                }
+            }
+            for (long den = 1; den <= 10000; den++) {
+                double num = Math.rint(x * den);
+                if (num > 0 && num < 1e15 && num / den == x) {
+                    return new ClockRational((long) num, den);
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Find factors that were not given.
+         *
+         * Those between partitions with known clocks come first, the ones where one of the clocks
+         * is unknown are set to one when nothing else is left.
+         *
+         * @return  true if anything changed
+         */
+        private boolean inferFactors(ArrayList<Partition> clocked) {
+            Relation free = null;
+            boolean changed = false;
+            for (Partition p : clocked) {
+                for (Relation r : p.relations) {
+                    if (r.from != p || !r.related || r.ratio != null) {
+                        continue;
+                    }
+                    ClockRational ratio = null;
+                    if (r.from.base == r.to.base) {
+                        ratio = r.to.ratio.div(r.from.ratio);
+                    } else if (r.from.base.source != null && r.to.base.source != null) {
+                        ClockRational a = knownInterval(r.from.base.source);
+                        ClockRational b = knownInterval(r.to.base.source);
+                        if (a != null && b != null) {
+                            ratio = b.mul(r.to.ratio).div(a.mul(r.from.ratio));
+                        } else if (r.from.base.source.node.toString().equals(r.to.base.source.node.toString())) {
+                            ratio = r.to.ratio.div(r.from.ratio);
+                        }
+                    } else {
+                        free = r;
+                        continue;
+                    }
+                    if (ratio == null || !(r.superSample ? ClockRational.ONE.div(ratio) : ratio).isInteger()) {
+                        ASTNode.CLOCK_FACTOR_NOT_INFERRED.invoke(r.node, r.node);
+                        fail();
+                        return false;
+                    }
+                    r.ratio = ratio;
+                    changed = true;
+                }
+            }
+            if (!changed && free != null) {
+                free.ratio = ClockRational.ONE;
+                changed = true;
+            }
+            return changed || inferNoClock(clocked);
+        }
+
+        /**
+         * The operator noClock() says nothing about the relation between two clocks, but both are in the same base partition. 
+         * So if nothing else decides one of them, they are the same.
+         */
+        private boolean inferNoClock(ArrayList<Partition> clocked) {
+            for (Partition p : clocked) {
+                for (Relation r : p.relations) {
+                    if (!r.related && r.from.base != r.to.base && (r.from.base.source == null || r.to.base.source == null)) {
+                        r.related = true;
+                        r.ratio   = ClockRational.ONE;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Find when the source needs to generate events.
+         */
+        private void finishBaseClock(BaseClock base) {
+            Partition first = base.partitions.get(0);
+            for (Partition p : base.partitions) {
+                if (p.shift.compareTo(first.shift) < 0) {
+                    first = p;
+                }
+            }
+            if (base.source == null) {
+                ASTNode.CLOCK_NOT_INFERRED.invoke(first.location(), first.description());
+                base.source = new Source();
+                base.source.kind = RATIONAL;
+                base.source.interval = ClockRational.ONE;
+                ClockRational shift   = first.shift;
+                ClockRational fastest = first.ratio;
+                for (Partition p : base.partitions) {
+                    if (p.ratio.compareTo(fastest) < 0) {
+                        fastest = p.ratio;
+                    }
+                }
+                for (Partition p : base.partitions) {
+                    p.shift = p.shift.sub(shift).div(fastest);
+                    p.ratio = p.ratio.div(fastest);
+                }
+            } else if (first.shift.sign() < 0) {
+                ASTNode.CLOCK_STARTS_TOO_EARLY.invoke(first.location(), first.description());
+                fail();
+                return;
+            }
+            boolean periodic = base.source.kind == RATIONAL || base.source.kind == REAL;
+            if (periodic) {
+                base.start = first.shift;
+                base.grid  = first.ratio;
+                for (Partition p : base.partitions) {
+                    base.grid = base.grid.gcd(p.ratio).gcd(p.shift.sub(base.start));
+                }
+            } else if (base.source.kind == VARIABLE) {
+                // The source has to tick from the start, since it computes the intervals
+                base.start = ClockRational.ZERO;
+                base.grid  = ClockRational.ONE;
+                for (Partition p : base.partitions) {
+                    base.grid = base.grid.gcd(p.ratio).gcd(p.shift);
+                }
+            } else {
+                base.start = ClockRational.ZERO;
+                base.grid  = ClockRational.ONE;
+                for (Partition p : base.partitions) {
+                    if (!p.ratio.isInteger() || !p.shift.isInteger()) {
+                        ASTNode.CLOCK_NOT_DIVISIBLE.invoke(p.location(), p.description());
+                        fail();
+                        return;
+                    }
+                }
+            }
+        }
+
+        /**
+         * Find the solver method of a partition with continuous-time equations, from the partition itself
+         * or from those it is connected to.
+         */
+        private void inferSolverMethod(Partition p) {
+            if (!p.continuous) {
+                return;
+            }
+            Set<String> methods = new TreeSet<String>();
+            ArrayList<Partition> todo = new ArrayList<Partition>();
+            todo.add(p);
+            for (int i = 0; i < todo.size(); i++) {
+                Partition q = todo.get(i);
+                methods.addAll(q.methods);
+                if (q.methods.isEmpty()) {
+                    for (Relation r : q.relations) {
+                        Partition next = r.from == q ? r.to : r.from;
+                        if (!todo.contains(next)) {
+                            todo.add(next);
+                        }
+                    }
+                }
+            }
+            if (methods.isEmpty()) {
+                ASTNode.CLOCKED_PARTITION_NO_SOLVER_METHOD.invoke(p.location(), p.description(), p.continuousBy);
+                fail();
+            } else if (methods.size() > 1) {
+                ASTNode.CLOCKED_PARTITION_SEVERAL_SOLVER_METHODS.invoke(p.location(), p.description(), methods);
+                fail();
+            } else {
+                p.method = methods.iterator().next();
+                if (!Arrays.asList(SOLVER_METHODS).contains(p.method)) {
+                    ASTNode.UNKNOWN_SOLVER_METHOD.invoke(p.location(), p.method, DEFAULT_SOLVER_METHOD, p.description(), 
+                            Arrays.toString(SOLVER_METHODS));
+                    p.method = DEFAULT_SOLVER_METHOD;
+                }
+            }
+        }
+
+        /* =================== *
+         *  Generate equations *
+         * =================== */
+
+        private void generate() {
+            moveInitialEquations();
+            for (Partition p : partitions) {
+                if (p.isClocked()) {
+                    prepareEquations(p);
+                }
+            }
+            if (failed) {
+                return;
+            }
+            for (BaseClock base : bases) {
+                generateBaseClock(base);
+            }
+            for (Partition p : partitions) {
+                if (p.isClocked()) {
+                    if (p.continuous) {
+                        new Discretizer(p).discretize();
+                        if (failed) {
+                            return;
+                        }
+                    }
+                    for (FAbstractEquation eqn : p.equations) {
+                        replaceClockedExps(eqn, p);
+                    }
+                    matchPartition(p);
+                }
+            }
+            for (Partition p : partitions) {
+                if (p.isClocked()) {
+                    generatePartition(p);
+                } else {
+                    for (FAbstractEquation eqn : p.equations) {
+                        replaceClockedExps(eqn, null);
+                        newEquations.add(eqn);
+                    }
+                }
+            }
+        }
+
+        /**
+         * Find the initial equations for the continuous-time equations in clocked partitions. They are used 
+         * at the first tick. There can't be any for other variables in clocked partitions.
+         */
+        private void moveInitialEquations() {
+            Map<String,Partition> clocked = new HashMap<String,Partition>();
+            for (Partition p : partitions) {
+                if (p.isClocked()) {
+                    for (FVariable fv : p.variables) {
+                        clocked.put(fv.name(), p);
+                    }
+                }
+            }
+            for (FAbstractEquation eqn : fclass.getFInitialEquations()) {
+                Set<String> used = new HashSet<String>();
+                collectClocked(eqn, used, clocked.keySet());
+                if (used.isEmpty()) {
+                    replaceClockedExps(eqn, null);
+                    initialEquations.add(eqn);
+                    continue;
+                }
+                Partition p = clocked.get(used.iterator().next());
+                for (String name : used) {
+                    if (clocked.get(name) != p) {
+                        p = null;
+                        break;
+                    }
+                }
+                if (p == null || !p.continuous) {
+                    ASTNode.CLOCKED_IN_INITIAL_EQUATION.invoke(eqn, new TreeSet<String>(used));
+                    fail();
+                    return;
+                }
+                if (eqn instanceof FIfEquation) {
+                    List<FAbstractEquation> list = new List<FAbstractEquation>();
+                    eqn.rewriteIfEquations(list);
+                    for (FAbstractEquation e : list) {
+                        e.setLocation(eqn);
+                        p.initialEquations.add(e);
+                    }
+                } else {
+                    p.initialEquations.add(eqn);
+                }
+            }
+        }
+
+        /**
+         * Collect everything in an initial equation that only has a value at the ticks of a clock.
+         */
+        private void collectClocked(ASTNode node, Set<String> used, Set<String> clocked) {
+            if (node instanceof FHoldExp || node instanceof FPreviousExp && varNode(((FPreviousExp) node).getFExp()) == null) {
+                return;
+            } else if (node instanceof FAccessExp && clocked.contains(((FAccessExp) node).getFAccess().name())) {
+                used.add(((FAccessExp) node).getFAccess().name());
+            } else if (node instanceof FClockedExp && !(node instanceof FPreviousExp)) {
+                used.add(node.toString());
+            }
+            for (int i = 0; i < node.getNumChild(); i++) {
+                collectClocked(node.getChild(i), used, clocked);
+            }
+        }
+
+        /**
+         * Remove the equations for clocks, and rewrite if equations.
+         */
+        private void prepareEquations(Partition p) {
+            ArrayList<FAbstractEquation> eqns = new ArrayList<FAbstractEquation>();
+            for (FAbstractEquation eqn : p.equations) {
+                checkSupported(eqn);
+                preventEvents(eqn);
+                if (eqn instanceof FEquation) {
+                    if (!typeOf(((FEquation) eqn).getLeft()).isClock()) {
+                        eqns.add(eqn);
+                    }
+                } else if (eqn instanceof FIfEquation) {
+                    List<FAbstractEquation> list = new List<FAbstractEquation>();
+                    eqn.rewriteIfEquations(list);
+                    for (FAbstractEquation e : list) {
+                        e.setLocation(eqn);
+                        eqns.add(e);
+                    }
+                } else if (eqn instanceof FWhenEquation) {
+                    ASTNode.UNSUPPORTED_IN_CLOCKED_PARTITION.invoke(eqn, "When equations with a Boolean condition");
+                    fail();
+                } else {
+                    eqns.add(eqn);
+                }
+            }
+            p.equations = eqns;
+        }
+
+        private static FExp real(ClockRational val) {
+            return new FRealLitExp(val.doubleValue());
+        }
+
+        /** A fraction of the interval of the base clock, which must be periodic. */
+        private FExp baseIntervals(BaseClock base, ClockRational n) {
+            if (base.source.kind == RATIONAL) {
+                return real(n.mul(base.source.interval));
+            }
+            FExp exp = base.source.exp.fullCopy();
+            return n.isOne() ? exp : new FMulExp(real(n), exp);
+        }
+
+        /** An access to a parameter with the time that the simulation started, which is when all clocks start. */
+        private FExp startTime() {
+            if (startTime == null) {
+                startTime = createVariable(FRealType.SCALAR, "start_time", Variability.INITIALPARAMETER);
+                startTime.setFixedAttribute(false);
+                newInitialEquations.add(new FEquation(startTime.createAccessExp(), new FTimeExp()));
+            }
+            return startTime.createAccessExp();
+        }
+
+        private void addWhen(FVariable tick, FAbstractEquation eqn) {
+            newEquations.add(new FWhenEquation(EquationType.NORMAL, new List<FAbstractEquation>(eqn),
+                    tick.createAccessExp(), new Opt<FIfWhenElseEquation>()));
+        }
+
+        private void generateBaseClock(BaseClock base) {
+            Source s = base.source;
+            if (s.kind == RATIONAL || s.kind == REAL) {
+                // Partitions that are not connected can still tick at the same time, for example the elements of an array
+                String key = baseIntervals(base, base.start) + "," + baseIntervals(base, base.grid);
+                base.tick = periodicTicks.get(key);
+                if (base.tick == null) {
+                    base.tick = createVariable(FBooleanType.SCALAR, "tick", Variability.DISCRETE);
+                    periodicTicks.put(key, base.tick);
+                    generateBaseTick(base);
+                }
+            } else {
+                base.tick = createVariable(FBooleanType.SCALAR, "tick", Variability.DISCRETE);
+                generateBaseTick(base);
+            }
+            generateSubTicks(base);
+        }
+
+        /** The ticks of periodic base clocks, by when they start and their interval. */
+        private final Map<String,FVariable> periodicTicks = new HashMap<String,FVariable>();
+
+        private void generateBaseTick(BaseClock base) {
+            Source s = base.source;
+            FExp tick;
+            if (s.kind == EVENT) {
+                // The delay makes sure that sample() gives the values from before the clock ticks
+                tick = isVariable(s.exp) ? new FPreExp(((FAccessExp) s.exp).getFAccess().fullCopy()) : s.exp.fullCopy();
+            } else if (s.kind == VARIABLE) {
+                FVariable next = createVariable(FRealType.SCALAR, "next", Variability.DISCRETE);
+                tick = new FAndExp(new FNotExp(new FInitialExp()), new FGeqExp(new FTimeExp(), next.createFPreExp()));
+                newInitialEquations.add(new FEquation(next.createFPreExp(), new FTimeExp()));
+                FExp interval = s.exp.fullCopy();
+                if (s.second != null) {
+                    interval = new FDivExp(interval, s.second.fullCopy());
+                }
+                if (!base.grid.isOne()) {
+                    interval = new FMulExp(real(base.grid), interval);
+                }
+                addWhen(base.tick, new FEquation(next.createAccessExp(), new FAddExp(new FTimeExp(), interval)));
+            } else {
+                FExp offset = startTime();
+                if (base.start.sign() != 0) {
+                    offset = new FAddExp(offset, baseIntervals(base, base.start));
+                }
+                tick = new FSampleExp(offset, baseIntervals(base, base.grid));
+            }
+            newEquations.add(new FEquation(base.tick.createAccessExp(), tick));
+        }
+
+        private void generateSubTicks(BaseClock base) {
+            Map<String,FVariable> ticks = new HashMap<String,FVariable>();
+            for (Partition p : base.partitions) {
+                long interval = p.ratio.div(base.grid).longValue();
+                long offset   = p.shift.sub(base.start).div(base.grid).longValue();
+                if (interval == 1 && offset == 0) {
+                    p.tick = base.tick;
+                    continue;
+                }
+                String key = interval + "," + offset;
+                p.tick = ticks.get(key);
+                if (p.tick == null) {
+                    p.tick = createSubTick(base, interval, offset);
+                    ticks.put(key, p.tick);
+                }
+            }
+        }
+
+        /**
+         * Create a variable that is true at some of the ticks of a base clock.
+         */
+        private FVariable createSubTick(BaseClock base, long interval, long offset) {
+            if (interval > Integer.MAX_VALUE || offset > Integer.MAX_VALUE - 1) {
+                throw new ArithmeticException();
+            }
+            FVariable count = createVariable(FIntegerType.SCALAR, "count", Variability.DISCRETE);
+            setStart(count, new FIntegerLitExp((int) (-1 - offset)));
+            FExp next = new FAddExp(count.createFPreExp(), new FIntegerLitExp(1));
+            FExp wrap = new FIfExp(new FGeqExp(next, new FIntegerLitExp((int) interval)), new FIntegerLitExp(0), next.fullCopy());
+            addWhen(base.tick, new FEquation(count.createAccessExp(), wrap));
+
+            FVariable tick = createVariable(FBooleanType.SCALAR, "tick", Variability.DISCRETE);
+            newEquations.add(new FEquation(tick.createAccessExp(),
+                    new FAndExp(base.tick.createAccessExp(), new FEqExp(count.createAccessExp(), new FIntegerLitExp(0)))));
+            return tick;
+        }
+
+        /** An expression that is true at the first tick of the clock of a partition. */
+        private FExp firstTick(Partition p) {
+            if (p.started == null) {
+                p.started = createVariable(FBooleanType.SCALAR, "started", Variability.DISCRETE);
+                setStart(p.started, new FBooleanLitExpFalse());
+                addWhen(p.tick, new FEquation(p.started.createAccessExp(), new FBooleanLitExpTrue()));
+            }
+            return new FNotExp(p.started.createFPreExp());
+        }
+
+        /** An expression for the time since the previous tick of the clock of a partition. */
+        private FExp interval(Partition p) {
+            Source s = p.base.source;
+            if (s.kind == RATIONAL || s.kind == REAL) {
+                return baseIntervals(p.base, p.ratio);
+            }
+            if (p.lastTick == null) {
+                p.lastTick = createVariable(FRealType.SCALAR, "last", Variability.DISCRETE);
+                setStart(p.lastTick, new FRealLitExp(0));
+                addWhen(p.tick, new FEquation(p.lastTick.createAccessExp(), new FTimeExp()));
+            }
+            FExp first;
+            if (s.kind == EVENT) {
+                first = s.second == null ? new FRealLitExp(0) : s.second.fullCopy();
+            } else {
+                first = new FPreExp(((FAccessExp) s.exp).getFAccess().fullCopy());
+                if (s.second != null) {
+                    first = new FDivExp(first, s.second.fullCopy());
+                }
+                if (!p.ratio.isOne()) {
+                    first = new FMulExp(real(p.ratio), first);
+                }
+            }
+            return new FIfExp(firstTick(p), first, new FSubExp(new FTimeExp(), p.lastTick.createFPreExp()));
+        }
+
+        /**
+         * Make sure that nothing in a clocked partition generates events.
+         */
+        private void preventEvents(ASTNode node) {
+            for (int i = 0; i < node.getNumChild(); i++) {
+                ASTNode child = node.getChild(i);
+                preventEvents(child);
+                if (child instanceof FExp && eventExps.containsKey((FExp) child)) {
+                    node.setChild(new FNoEventExp((FExp) child), i);
+                }
+            }
+        }
+
+        /**
+         * Replace the clocked operators.
+         */
+        private void replaceClockedExps(ASTNode node, Partition p) {
+            for (int i = 0; i < node.getNumChild(); i++) {
+                ASTNode child = node.getChild(i);
+                if (child instanceof FClockedExp) {
+                    node.setChild(replacement((FClockedExp) child, p), i);
+                } else {
+                    replaceClockedExps(child, p);
+                }
+            }
+        }
+
+        private FExp replacement(FClockedExp exp, Partition p) {
+            if (exp instanceof FIntervalExp) {
+                return interval(p);
+            } else if (exp instanceof FFirstTickExp) {
+                return firstTick(p);
+            }
+            FExp arg = ((FClockedUnary) exp).getFExp();
+            if ((exp instanceof FPreviousExp || exp instanceof FClockedSampleExp) && varNode(arg) != null) {
+                return new FPreExp(((FAccessExp) arg).getFAccess().fullCopy());
+            }
+            return arg;
+        }
+
+        /* =============================== *
+         *  Continuous-time equations      *
+         * =============================== */
+
+        /**
+         * Replaces the derivatives in a partition with new variables, and adds equations that integrate them 
+         * from tick to tick.
+         * 
+         * The solver methods are defined for a system der(x) = f(x, u, t). Here f is all equations in the 
+         * partition, except the ones for the inputs: the values of clocked operators, which are not 
+         * continuous-time variables of the partition. 
+         */
+        private class Discretizer {
+
+            private final Partition p;
+            private final Map<String,FVariable> ders            = new LinkedHashMap<String,FVariable>();
+            private final Map<String,FVariable> dummies         = new HashMap<String,FVariable>();
+            private final Map<String,FVariable> inputs          = new LinkedHashMap<String,FVariable>();
+            private final Set<String> discreteStates            = new HashSet<String>();
+            private final ArrayList<FAbstractEquation> inputEqns = new ArrayList<FAbstractEquation>();
+            private final ArrayList<FAbstractEquation> eqns      = new ArrayList<FAbstractEquation>();
+
+            Discretizer(Partition p) {
+                this.p = p;
+            }
+
+            void discretize() {
+                Set<String> differentiated = new HashSet<String>();
+                for (FAbstractEquation eqn : p.equations) {
+                    collectDifferentiated(eqn, differentiated);
+                }
+                for (FAbstractEquation eqn : p.equations) {
+                    if (isInputEquation(eqn, differentiated)) {
+                        FEquation e = (FEquation) eqn;
+                        FExp left = isVariable(e.getLeft()) ? e.getLeft() : e.getRight();
+                        FVariable fv = variables.get(((FAccessExp) left).getFAccess().name());
+                        inputs.put(fv.name(), fv);
+                        inputEqns.add(e);
+                        findDiscreteStates(e);
+                    } else {
+                        extractInputs(eqn);
+                        replaceDerivatives(eqn);
+                        eqns.add(eqn);
+                    }
+                }
+                if (fclass.myOptions().getBooleanOption("index_reduction") && dependentStates()) {
+                    reduceIndex();
+                    if (failed) {
+                        return;
+                    }
+                }
+                for (FAbstractEquation eqn : p.initialEquations) {
+                    replaceDerivatives(eqn);
+                }
+
+                Map<String,FEquation> conditions = initialConditions();
+                if (failed) {
+                    return;
+                }
+                p.equations = new ArrayList<FAbstractEquation>(inputEqns);
+                p.equations.addAll(eqns);
+
+                Map<String,FVariable> k1 = null;
+                Map<String,FVariable> k2 = null;
+                Map<String,FVariable> k3 = null;
+                if (p.method.equals("ExplicitMidPoint2")) {
+                    k1 = evaluate(null, 0.5, true);
+                } else if (p.method.equals("ExplicitRungeKutta4")) {
+                    k1 = evaluate(null, 0.5, true);
+                    k2 = evaluate(k1, 0.5, true);
+                    k3 = evaluate(k2, 1.0, false);
+                }
+                for (Map.Entry<String,FVariable> e : ders.entrySet()) {
+                    String name  = e.getKey();
+                    FVariable x  = variables.get(name);
+                    FVariable dx = e.getValue();
+                    FExp step;
+                    if (p.method.equals("ExplicitEuler")) {
+                        step = scaledInterval(1.0, dx.createFPreExp());
+                    } else if (p.method.equals("ImplicitEuler")) {
+                        step = scaledInterval(1.0, dx.createAccessExp());
+                    } else if (p.method.equals("ImplicitTrapezoid")) {
+                        step = scaledInterval(0.5, new FAddExp(dx.createFPreExp(), dx.createAccessExp()));
+                    } else if (p.method.equals("ExplicitMidPoint2")) {
+                        step = scaledInterval(1.0, k1.get(name).createAccessExp());
+                    } else {
+                        FExp middle = new FMulExp(new FRealLitExp(2), new FAddExp(k1.get(name).createAccessExp(), k2.get(name).createAccessExp()));
+                        FExp ends   = new FAddExp(dx.createFPreExp(), k3.get(name).createAccessExp());
+                        step = new FDivExp(scaledInterval(1.0, new FAddExp(ends, middle)), new FRealLitExp(6));
+                    }
+                    FExp next = new FAddExp(x.createFPreExp(), step);
+                    FEquation condition = conditions.get(name);
+                    if (condition == null) {
+                        p.equations.add(new FEquation(x.createAccessExp(), new FIfExp(firstTick(p), x.createFPreExp(), next)));
+                    } else {
+                        p.equations.add(new FEquation(new FRealLitExp(0), new FIfExp(firstTick(p), 
+                                new FSubExp(condition.getLeft(), condition.getRight()), 
+                                new FSubExp(x.createAccessExp(), next))));
+                    }
+                }
+            }
+
+            private FExp scaledInterval(double factor, FExp exp) {
+                FExp h = new FIntervalExp();
+                return new FMulExp(factor == 1.0 ? h : new FMulExp(new FRealLitExp(factor), h), exp);
+            }
+
+            private boolean isOperator(ASTNode node) {
+                return node instanceof FClockedUnary;
+            }
+
+            /** Is this an equation that only gives a name to the value of a clocked operator? */
+            private boolean isInputEquation(FAbstractEquation eqn, Set<String> differentiated) {
+                if (!(eqn instanceof FEquation)) {
+                    return false;
+                }
+                FExp left  = ((FEquation) eqn).getLeft();
+                FExp right = ((FEquation) eqn).getRight();
+                FExp var   = isOperator(right) ? left : isOperator(left) ? right : null;
+                if (var == null || !isVariable(var)) {
+                    return false;
+                }
+                String name = ((FAccessExp) var).getFAccess().name();
+                return !inputs.containsKey(name) && !differentiated.contains(name);
+            }
+
+            private void collectDifferentiated(ASTNode node, Set<String> names) {
+                if (node instanceof FAbstractDerExp) {
+                    names.add(((FAbstractDerExp) node).getFAccess().name());
+                }
+                for (int i = 0; i < node.getNumChild(); i++) {
+                    collectDifferentiated(node.getChild(i), names);
+                }
+            }
+
+            private void findDiscreteStates(ASTNode node) {
+                if (node instanceof FPreviousExp && isVariable(((FPreviousExp) node).getFExp())) {
+                    discreteStates.add(((FAccessExp) ((FPreviousExp) node).getFExp()).getFAccess().name());
+                }
+                for (int i = 0; i < node.getNumChild(); i++) {
+                    findDiscreteStates(node.getChild(i));
+                }
+            }
+
+            private void extractInputs(ASTNode node) {
+                for (int i = 0; i < node.getNumChild(); i++) {
+                    ASTNode child = node.getChild(i);
+                    if (isOperator(child)) {
+                        findDiscreteStates(child);
+                        FVariable fv = createVariable(typeOf((FExp) child).scalarType(), "in", Variability.DISCRETE);
+                        node.setChild(fv.createAccessExp(), i);
+                        p.variables.add(fv);
+                        inputs.put(fv.name(), fv);
+                        inputEqns.add(new FEquation(fv.createAccessExp(), (FExp) child));
+                    } else {
+                        extractInputs(child);
+                    }
+                }
+            }
+
+            private void replaceDerivatives(ASTNode node) {
+                for (int i = 0; i < node.getNumChild(); i++) {
+                    ASTNode child = node.getChild(i);
+                    if (child instanceof FAbstractDerExp) {
+                        // Dummy derivatives are not the derivatives of states, so they are not integrated
+                        boolean dummy = child instanceof FDummyDerExp;
+                        String name = dummy ? ((FAbstractDerExp) child).name() : ((FAbstractDerExp) child).getFAccess().name();
+                        if (inputs.containsKey(name)) {
+                            inputDifferentiated(name);
+                            return;
+                        }
+                        Map<String,FVariable> map = dummy ? dummies : ders;
+                        FVariable dx = map.get(name);
+                        if (dx == null) {
+                            dx = createVariable(FRealType.SCALAR, "der", Variability.DISCRETE);
+                            p.variables.add(dx);
+                            map.put(name, dx);
+                        }
+                        node.setChild(dx.createAccessExp(), i);
+                    } else {
+                        replaceDerivatives(child);
+                    }
+                }
+            }
+
+            private void inputDifferentiated(String name) {
+                if (!failed) {
+                    String value = name;
+                    for (FAbstractEquation eqn : inputEqns) {
+                        FEquation e = (FEquation) eqn;
+                        FExp var = isVariable(e.getLeft()) ? e.getLeft() : e.getRight();
+                        if (((FAccessExp) var).getFAccess().name().equals(name)) {
+                            value = (var == e.getLeft() ? e.getRight() : e.getLeft()).toString();
+                        }
+                    }
+                    ASTNode.CLOCKED_INPUT_DIFFERENTIATED.invoke(p.location(), p.description(), original(value));
+                    fail();
+                }
+            }
+
+            /** Are there equations that only contain states and inputs, so that all states can't be integrated? */
+            private boolean dependentStates() {
+                if (ders.isEmpty()) {
+                    return false;
+                }
+                Set<String> known = new HashSet<String>(inputs.keySet());
+                known.addAll(ders.keySet());
+                return !match(eqns, known).unmatchedEquations().isEmpty();
+            }
+
+            /** Undo replaceDerivatives(). */
+            private void restoreDerivatives(ASTNode node, Map<String,String> names) {
+                for (int i = 0; i < node.getNumChild(); i++) {
+                    ASTNode child = node.getChild(i);
+                    if (child instanceof FAccessExp && isVariable((FExp) child)) {
+                        String name = names.get(((FAccessExp) child).getFAccess().name());
+                        if (name != null) {
+                            node.setChild(new FDerExp(variables.get(name).getFAccess().fullCopy(), 1), i);
+                        }
+                    } else {
+                        restoreDerivatives(child, names);
+                    }
+                }
+            }
+
+            /**
+             * Perform index reduction on the equations of the partition.
+             * 
+             * They are put in the class alone while that is done, with the inputs as continuous inputs. That 
+             * way they get derivatives, which don't exist, instead of being differentiated to zero.
+             */
+            private void reduceIndex() {
+                Map<String,String> names = new HashMap<String,String>();
+                for (Map.Entry<String,FVariable> e : ders.entrySet()) {
+                    names.put(e.getValue().name(), e.getKey());
+                }
+                for (FAbstractEquation eqn : eqns) {
+                    restoreDerivatives(eqn, names);
+                }
+                p.variables.removeAll(ders.values());
+                newVariables.removeAll(ders.values());
+                ders.clear();
+
+                ArrayList<FVariable> before = new ArrayList<FVariable>();
+                ArrayList<FVariable> vars   = new ArrayList<FVariable>();
+                for (FVariable fv : fclass.getFVariables()) {
+                    before.add(fv);
+                    if (fv.variability().parameterOrLess()) {
+                        vars.add(fv);
+                    }
+                }
+                Map<FVariable,TypePrefixVariability> variabilities = new HashMap<FVariable,TypePrefixVariability>();
+                Map<FVariable,TypePrefixInputOutput> causalities   = new HashMap<FVariable,TypePrefixInputOutput>();
+                for (FVariable fv : p.variables) {
+                    if (!fv.isClock()) {
+                        vars.add(fv);
+                    }
+                }
+                for (FVariable fv : inputs.values()) {
+                    variabilities.put(fv, fv.getTypePrefixVariability());
+                    causalities.put(fv, fv.getTypePrefixInputOutput());
+                    fv.setTypePrefixInputOutput(TypePrefixInputOutput.INPUT);
+                    if (fv.isReal()) {
+                        fv.setTypePrefixVariability(Variability.CONTINUOUS);
+                    }
+                }
+                fclass.setFVariableList(new List<FVariable>(vars));
+                fclass.setFAbstractEquationList(new List<FAbstractEquation>(eqns));
+                fclass.setFInitialEquationList(new List<FAbstractEquation>(p.initialEquations));
+                fclass.root().flushAllRecursiveClearFinal();
+                try {
+                    fclass.reduceIndexOfPartition();
+                    eqns.clear();
+                    for (FAbstractEquation eqn : fclass.getFAbstractEquations()) {
+                        replaceDerivatives(eqn);
+                        eqns.add(eqn);
+                    }
+                    p.initialEquations.clear();
+                    for (FAbstractEquation eqn : fclass.getFInitialEquations()) {
+                        replaceDerivatives(eqn);
+                        p.initialEquations.add(eqn);
+                    }
+                    for (FVariable fv : fclass.getFVariables()) {
+                        // Derivatives of higher order get variables for the ones between
+                        if (!fv.isDerivativeVariable() && !fv.isDummyDerivativeVariable() && !variables.containsKey(fv.name())) {
+                            variables.put(fv.name(), fv);
+                            newVariables.add(fv);
+                            p.variables.add(fv);
+                        }
+                    }
+                } catch (IndexReductionException e) {
+                    indexReductionFailed(e);
+                } catch (EquationDifferentiationException e) {
+                    indexReductionFailed(e);
+                }
+                for (FVariable fv : variabilities.keySet()) {
+                    fv.setTypePrefixVariability(variabilities.get(fv));
+                    fv.setTypePrefixInputOutput(causalities.get(fv));
+                }
+                fclass.setFVariableList(new List<FVariable>(before));
+                fclass.setFAbstractEquationList(new List<FAbstractEquation>());
+                fclass.setFInitialEquationList(new List<FAbstractEquation>());
+                fclass.root().flushAllRecursiveClearFinal();
+            }
+
+            private void indexReductionFailed(RuntimeException e) {
+                for (FVariable fv : fclass.derivativeVariables()) {
+                    if (inputs.containsKey(fv.getFAccess().name())) {
+                        inputDifferentiated(fv.getFAccess().name());
+                        return;
+                    }
+                }
+                ASTNode.CLOCKED_PARTITION_INDEX.invoke(p.location(), p.description(), e.getMessage());
+                fail();
+            }
+
+            /** Check if a set of equations can be solved for the variables that they contain, except some that are known. */
+            private Matching match(ArrayList<FAbstractEquation> eqns, Set<String> known) {
+                Map<String,FVariable> unknowns = new LinkedHashMap<String,FVariable>();
+                for (FVariable fv : p.variables) {
+                    if (!fv.isClock() && !fv.isInput() && !known.contains(fv.name())) {
+                        unknowns.put(fv.name(), fv);
+                    }
+                }
+                Matching m = createMatching(eqns, unknowns);
+                m.match();
+                return m;
+            }
+
+            /**
+             * Find the conditions that decide the values of the states at the first tick.
+             * 
+             * They are the initial equations and the start values of variables with fixed=true, and as many 
+             * of the start values of other states as are needed. 
+             * 
+             * @return  for each state, the equation that replaces the use of its start value, if any
+             */
+            private Map<String,FEquation> initialConditions() {
+                Map<String,FEquation> res = new HashMap<String,FEquation>();
+                ArrayList<FAbstractEquation> all = new ArrayList<FAbstractEquation>(eqns);
+                ArrayList<FEquation> conditions = new ArrayList<FEquation>();
+                Set<String> free = new LinkedHashSet<String>(ders.keySet());
+                for (FVariable fv : p.variables) {
+                    // Generated variables are not in the class yet
+                    if (fv.getParent() != null && fv.isReal() && !inputs.containsKey(fv.name()) && !discreteStates.contains(fv.name()) 
+                            && fv.fixedAttributeSet() && fv.fixedAttribute()) {
+                        if (!free.remove(fv.name())) {
+                            conditions.add(new FEquation(fv.createAccessExp(), fv.createFPreExp()));
+                        }
+                    }
+                }
+                for (FAbstractEquation eqn : p.initialEquations) {
+                    if (!(eqn instanceof FEquation)) {
+                        ASTNode.UNSUPPORTED_IN_CLOCKED_PARTITION.invoke(eqn, "Initial algorithms and function calls with several outputs");
+                        fail();
+                        return res;
+                    }
+                    conditions.add((FEquation) eqn);
+                }
+                if (conditions.isEmpty()) {
+                    return res;
+                }
+                for (String name : ders.keySet()) {
+                    if (!free.contains(name)) {
+                        all.add(startCondition(name));
+                    }
+                }
+                all.addAll(conditions);
+                Matching m = match(all, inputs.keySet());
+                ArrayList<String> replaced = new ArrayList<String>();
+                for (String name : free) {
+                    all.add(startCondition(name));
+                    Matching next = match(all, inputs.keySet());
+                    if (next.unmatchedEquations().size() > m.unmatchedEquations().size()) {
+                        all.remove(all.size() - 1);
+                        replaced.add(name);
+                    } else {
+                        m = next;
+                    }
+                }
+                if (!m.unmatchedEquations().isEmpty() || !m.unmatchedVariables().isEmpty() || replaced.size() != conditions.size()) {
+                    ASTNode.CLOCKED_PARTITION_INITIAL.invoke(p.location(), p.description(), 
+                            m.unmatchedVariables(), original(m.unmatchedEquations()));
+                    fail();
+                    return res;
+                }
+                for (int i = 0; i < replaced.size(); i++) {
+                    res.put(replaced.get(i), conditions.get(i));
+                }
+                return res;
+            }
+
+            private FEquation startCondition(String name) {
+                FVariable x = variables.get(name);
+                return new FEquation(x.createAccessExp(), x.createFPreExp());
+            }
+
+            /**
+             * Add equations for the derivatives at a point between the previous tick and this one.
+             * 
+             * @param k       the derivatives that are used to get there, null for those at the previous tick
+             * @param factor  how much of the interval to go
+             * @param middle  use the inputs and time in the middle of the interval, not those at this tick
+             */
+            private Map<String,FVariable> evaluate(Map<String,FVariable> k, double factor, boolean middle) {
+                Map<String,FVariable> vars = new HashMap<String,FVariable>();
+                for (FVariable fv : new ArrayList<FVariable>(p.variables)) {
+                    if (fv.isClock() || !evaluated(fv) || inputs.containsKey(fv.name()) && !middle) {
+                        continue;
+                    }
+                    FVariable copy = createVariable(fv.type().scalarType(), "stage", Variability.DISCRETE);
+                    copy.setFAttributeList((List) fv.getFAttributeList().fullCopy());
+                    p.variables.add(copy);
+                    stages.add(copy.name());
+                    vars.put(fv.name(), copy);
+                }
+                for (Map.Entry<String,FVariable> e : inputs.entrySet()) {
+                    if (middle) {
+                        FVariable fv = e.getValue();
+                        FExp value = fv.isReal() ? 
+                                new FMulExp(new FRealLitExp(0.5), new FAddExp(fv.createFPreExp(), fv.createAccessExp())) : 
+                                fv.createFPreExp();
+                        p.equations.add(new FEquation(vars.get(e.getKey()).createAccessExp(), 
+                                new FIfExp(firstTick(p), fv.createAccessExp(), value)));
+                    }
+                }
+                Map<String,FVariable> res = new HashMap<String,FVariable>();
+                for (Map.Entry<String,FVariable> e : ders.entrySet()) {
+                    FVariable x = variables.get(e.getKey());
+                    FExp dx = k == null ? e.getValue().createFPreExp() : k.get(e.getKey()).createAccessExp();
+                    p.equations.add(new FEquation(vars.get(e.getKey()).createAccessExp(), 
+                            new FIfExp(firstTick(p), x.createAccessExp(), new FAddExp(x.createFPreExp(), scaledInterval(factor, dx)))));
+                    res.put(e.getKey(), vars.get(e.getValue().name()));
+                }
+                for (FAbstractEquation eqn : eqns) {
+                    if (eqn instanceof FFunctionCallEquation && ((FFunctionCallEquation) eqn).getNumLeft() == 0) {
+                        continue;
+                    }
+                    FAbstractEquation copy = (FAbstractEquation) eqn.fullCopy();
+                    copy.setLocationNoTree(eqn);
+                    replaceVariables(copy, vars, middle);
+                    p.equations.add(copy);
+                }
+                return res;
+            }
+
+            private final Set<String> stages = new HashSet<String>();
+
+            /** Is this a variable of the original partition, and not a copy? */
+            private boolean evaluated(FVariable fv) {
+                return !stages.contains(fv.name());
+            }
+
+            private void replaceVariables(ASTNode node, Map<String,FVariable> vars, boolean middle) {
+                for (int i = 0; i < node.getNumChild(); i++) {
+                    ASTNode child = node.getChild(i);
+                    if (child instanceof FAccessExp && isVariable((FExp) child)) {
+                        FVariable fv = vars.get(((FAccessExp) child).getFAccess().name());
+                        if (fv != null) {
+                            node.setChild(fv.createAccessExp(), i);
+                        }
+                    } else if (child instanceof FTimeExp && middle) {
+                        node.setChild(new FIfExp(firstTick(p), new FTimeExp(), 
+                                new FSubExp(new FTimeExp(), scaledInterval(0.5, new FRealLitExp(1)))), i);
+                    } else {
+                        replaceVariables(child, vars, middle);
+                    }
+                }
+            }
+        }
+
+        /* ========== *
+         *  Matching  *
+         * ========== */
+
+        /**
+         * Collect the names of the variables that are used in a tree.
+         *
+         * @param pre  include variables that are only used in pre() and der()
+         */
+        private void collectVariables(ASTNode node, Set<String> names, boolean pre) {
+            if (node instanceof FAccessExp && (pre || isVariable((FExp) node))) {
+                names.add(((FAccessExp) node).getFAccess().name());
+            }
+            for (int i = 0; i < node.getNumChild(); i++) {
+                collectVariables(node.getChild(i), names, pre);
+            }
+        }
+
+        /**
+         * Decide which equation gives which variable, and what each of them depends on. 
+         */
+        private void matchPartition(Partition p) {
+            for (FVariable fv : p.variables) {
+                if (!fv.isClock() && !fv.isInput()) {
+                    p.unknowns.put(fv.name(), fv);
+                }
+            }
+            p.matching = createMatching(p.equations, p.unknowns);
+            p.matching.match();
+            for (int i = 0; i < p.matching.eqns.size(); i++) {
+                int var = p.matching.eqnMatch[i];
+                if (var >= 0) {
+                    addDependencies(p.matching.eqns.get(i), Collections.singleton(p.matching.names.get(var)));
+                }
+            }
+            for (FAbstractEquation eqn : p.equations) {
+                if (!(eqn instanceof FEquation)) {
+                    Set<String> assigned = new HashSet<String>();
+                    collectAssigned(eqn, assigned);
+                    addDependencies(eqn, assigned);
+                }
+            }
+        }
+
+        private void addDependencies(FAbstractEquation eqn, Set<String> assigned) {
+            Set<String> used = new LinkedHashSet<String>();
+            collectVariables(eqn, used, false);
+            for (String name : assigned) {
+                Set<String> all = dependencies.get(name);
+                if (all == null) {
+                    all = new LinkedHashSet<String>();
+                    dependencies.put(name, all);
+                }
+                for (String other : used) {
+                    if (!other.equals(name)) {
+                        all.add(other);
+                    }
+                }
+            }
+        }
+
+        /** Is a variable part of a system of equations, possibly together with those of other partitions? */
+        private boolean dependsOnItself(String name) {
+            Set<String> visited = new HashSet<String>();
+            ArrayList<String> todo = new ArrayList<String>();
+            todo.add(name);
+            while (!todo.isEmpty()) {
+                Set<String> next = dependencies.get(todo.remove(todo.size() - 1));
+                if (next != null) {
+                    for (String other : next) {
+                        if (other.equals(name)) {
+                            return true;
+                        } else if (visited.add(other)) {
+                            todo.add(other);
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Generate the equations of a partition.
+         *
+         * An equation that gives the value of a variable directly becomes an equation in a when clause.
+         * The others can't be there. They are replaced by equations that keep the value of the variable
+         * they are matched to between the ticks.
+         */
+        private void generatePartition(Partition p) {
+            for (FVariable fv : p.unknowns.values()) {
+                fv.makeContinuousVariableDiscrete();
+                fv.unsetAttribute(FAttribute.STATE_SELECT);
+                fv.setFixedAttribute(true);
+            }
+
+            for (FAbstractEquation eqn : p.equations) {
+                if (eqn instanceof FAlgorithm) {
+                    List<FStatement> stmts = new List<FStatement>();
+                    for (FStatement stmt : ((FAlgorithm) eqn).getFStatements()) {
+                        stmts.add(stmt);
+                    }
+                    FStatement when = new FWhenStmt(new List<FIfWhenClause>(new FWhenClause(p.tick.createAccessExp(), stmts)));
+                    ((FAlgorithm) eqn).setFStatementList(new List<FStatement>(when));
+                    newEquations.add(eqn);
+                } else if (!(eqn instanceof FEquation)) {
+                    addWhen(p.tick, eqn);
+                }
+            }
+
+            Matching m = p.matching;
+            if (!m.unmatchedVariables().isEmpty() || !m.unmatchedEquations().isEmpty()) {
+                ASTNode.CLOCKED_PARTITION_SINGULAR.invoke(p.location(), p.description(),
+                        m.unmatchedVariables(), original(m.unmatchedEquations()));
+                fail();
+                return;
+            }
+            for (int i = 0; i < m.eqns.size(); i++) {
+                FEquation eqn = m.eqns.get(i);
+                FVariable fv  = p.unknowns.get(m.names.get(m.eqnMatch[i]));
+                FExp value    = m.explicit(i, m.eqnMatch[i], !dependsOnItself(fv.name()));
+                if (value != null) {
+                    FEquation e = new FEquation(fv.createAccessExp(), value);
+                    e.setLocationNoTree(eqn);
+                    addWhen(p.tick, e);
+                } else {
+                    FExp active   = new FAndExp(p.tick.createAccessExp(), new FNotExp(p.tick.createFPreExp()));
+                    FExp residual = new FSubExp(eqn.getLeft(), eqn.getRight());
+                    FExp keep     = new FSubExp(fv.createAccessExp(), fv.createFPreExp());
+                    FEquation e   = new FEquation(new FRealLitExp(0), new FIfExp(active, residual, keep));
+                    e.setLocationNoTree(eqn);
+                    newEquations.add(e);
+                }
+            }
+        }
+
+        /**
+         * Prepare matching equations to variables. 
+         * 
+         * Function calls and algorithms can only be solved for the variables they assign, so these are 
+         * not part of the problem.
+         */
+        private Matching createMatching(ArrayList<FAbstractEquation> eqns, Map<String,FVariable> unknowns) {
+            ArrayList<FEquation> simple = new ArrayList<FEquation>();
+            Set<String> assigned = new HashSet<String>();
+            for (FAbstractEquation eqn : eqns) {
+                if (eqn instanceof FEquation) {
+                    simple.add((FEquation) eqn);
+                } else {
+                    collectAssigned(eqn, assigned);
+                }
+            }
+            ArrayList<String> free = new ArrayList<String>();
+            for (String name : unknowns.keySet()) {
+                if (!assigned.contains(name)) {
+                    free.add(name);
+                }
+            }
+            return new Matching(simple, free, unknowns, variables);
+        }
+
+        private void collectAssigned(ASTNode node, Set<String> names) {
+            if (node instanceof FAssignStmt) {
+                collectVariables(((FAssignStmt) node).getLeft(), names, false);
+            } else if (node instanceof FFunctionCallLeft) {
+                collectVariables(node, names, false);
+            } else if (node instanceof FEquation) {
+                collectVariables(((FEquation) node).getLeft(), names, false);
+            } else {
+                for (int i = 0; i < node.getNumChild(); i++) {
+                    collectAssigned(node.getChild(i), names);
+                }
+            }
+        }
+
+        /**
+         * Finds an equation for each variable.
+         *
+         * Equations that give the value of a variable directly are preferred, and for variables that
+         * are not Real they are the only possibility.
+         */
+        private static class Matching {
+            final Map<String,FVariable> variables;
+            final ArrayList<FEquation> eqns;
+            final ArrayList<String> names;
+            final int[] eqnMatch;
+            final int[] varMatch;
+            final int[][] explicit;
+            final int[][] solvable;
+            final int[][] all;
+
+            Matching(ArrayList<FEquation> eqns, ArrayList<String> names, Map<String,FVariable> unknowns, Map<String,FVariable> variables) {
+                this.variables = variables;
+                this.eqns  = eqns;
+                this.names = names;
+                eqnMatch = new int[eqns.size()];
+                varMatch = new int[names.size()];
+                explicit = new int[eqns.size()][];
+                solvable = new int[eqns.size()][];
+                all      = new int[eqns.size()][];
+                Arrays.fill(eqnMatch, -1);
+                Arrays.fill(varMatch, -1);
+                Map<String,Integer> index = new HashMap<String,Integer>();
+                for (int i = 0; i < names.size(); i++) {
+                    index.put(names.get(i), i);
+                }
+                for (int i = 0; i < eqnMatch.length; i++) {
+                    FEquation eqn = eqns.get(i);
+                    Set<String> left  = new LinkedHashSet<String>();
+                    Set<String> right = new LinkedHashSet<String>();
+                    collect(eqn.getLeft(), left);
+                    collect(eqn.getRight(), right);
+                    Set<Integer> direct = new LinkedHashSet<Integer>();
+                    addDirect(eqn.getLeft(), right, index, direct);
+                    addDirect(eqn.getRight(), left, index, direct);
+                    explicit[i] = toArray(direct);
+                    left.addAll(right);
+                    Set<Integer> implicit = new LinkedHashSet<Integer>();
+                    for (String name : left) {
+                        Integer var = index.get(name);
+                        if (var != null && unknowns.get(name).isReal() && isRealEquation(eqn, unknowns)) {
+                            implicit.add(var);
+                            if (LinearTerms.create(eqn, name, variables, false) != null) {
+                                direct.add(var);
+                            }
+                        }
+                    }
+                    solvable[i] = toArray(direct);
+                    direct.addAll(implicit);
+                    all[i] = toArray(direct);
+                }
+            }
+
+            private static void collect(ASTNode node, Set<String> names) {
+                if (node instanceof FAccessExp && isVariable((FExp) node)) {
+                    names.add(((FAccessExp) node).getFAccess().name());
+                }
+                for (int i = 0; i < node.getNumChild(); i++) {
+                    collect(node.getChild(i), names);
+                }
+            }
+
+            private static void addDirect(FExp side, Set<String> other, Map<String,Integer> index, Set<Integer> res) {
+                if (isVariable(side)) {
+                    String name = ((FAccessExp) side).getFAccess().name();
+                    if (index.containsKey(name) && !other.contains(name)) {
+                        res.add(index.get(name));
+                    }
+                }
+            }
+
+            /**
+             * Can a residual be formed from this equation? The types of the expressions can't be used, since
+             * generated variables are not in the class yet.
+             */
+            private static boolean isRealEquation(FEquation eqn, Map<String,FVariable> unknowns) {
+                return !isDiscreteSide(eqn.getLeft(), unknowns) && !isDiscreteSide(eqn.getRight(), unknowns);
+            }
+
+            private static boolean isDiscreteSide(FExp side, Map<String,FVariable> unknowns) {
+                if (isVariable(side)) {
+                    FVariable fv = unknowns.get(((FAccessExp) side).getFAccess().name());
+                    return fv != null && !fv.isReal();
+                }
+                return side instanceof FBoolBinExp || side instanceof FNotExp || side instanceof FBooleanLitExp
+                        || side instanceof FStringLitExp || side instanceof FEnumLitExp;
+            }
+
+            private static int[] toArray(Set<Integer> set) {
+                int[] res = new int[set.size()];
+                int i = 0;
+                for (int val : set) {
+                    res[i++] = val;
+                }
+                return res;
+            }
+
+            void match() {
+                matchWith(explicit);
+                matchWith(solvable);
+                matchWith(all);
+            }
+
+            private void matchWith(int[][] edges) {
+                for (int i = 0; i < eqnMatch.length; i++) {
+                    if (eqnMatch[i] < 0) {
+                        augment(i, edges, new boolean[varMatch.length]);
+                    }
+                }
+            }
+
+            private boolean augment(int eqn, int[][] edges, boolean[] visited) {
+                for (int var : edges[eqn]) {
+                    if (varMatch[var] < 0) {
+                        varMatch[var] = eqn;
+                        eqnMatch[eqn] = var;
+                        return true;
+                    }
+                }
+                for (int var : edges[eqn]) {
+                    if (!visited[var]) {
+                        visited[var] = true;
+                        if (augment(varMatch[var], edges, visited)) {
+                            varMatch[var] = eqn;
+                            eqnMatch[eqn] = var;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            /** 
+             * The expression for the value of a variable, or null if the equation can't be solved for it. 
+             *
+             * @param single  the variable is not in a system of equations, so if its factor is zero, then there 
+             *                is no solution. In a system the value can follow from the other equations.
+             */
+            FExp explicit(int eqn, int var, boolean single) {
+                for (int v : explicit[eqn]) {
+                    if (v == var) {
+                        FExp left = eqns.get(eqn).getLeft();
+                        boolean first = isVariable(left) && ((FAccessExp) left).getFAccess().name().equals(names.get(var));
+                        return first ? eqns.get(eqn).getRight() : left;
+                    }
+                }
+                LinearTerms terms = LinearTerms.create(eqns.get(eqn), names.get(var), variables, single);
+                return terms == null ? null : terms.solution();
+            }
+
+            ArrayList<String> unmatchedVariables() {
+                ArrayList<String> res = new ArrayList<String>();
+                for (int i = 0; i < varMatch.length; i++) {
+                    if (varMatch[i] < 0) {
+                        res.add(names.get(i));
+                    }
+                }
+                return res;
+            }
+
+            ArrayList<String> unmatchedEquations() {
+                ArrayList<String> res = new ArrayList<String>();
+                for (int i = 0; i < eqnMatch.length; i++) {
+                    if (eqnMatch[i] < 0) {
+                        res.add(eqns.get(i).toString().trim());
+                    }
+                }
+                return res;
+            }
+        }
+
+        /**
+         * An equation with one term that is a variable, possibly with constants or parameters as factors, 
+         * where no other term contains the variable.
+         */
+        private static class LinearTerms {
+            private final Map<String,FVariable> variables;
+            private final boolean parameters;
+            private FExp active;
+            private boolean negative;
+            private final ArrayList<FExp> factors   = new ArrayList<FExp>();
+            private final ArrayList<FExp> divisors  = new ArrayList<FExp>();
+            private final ArrayList<FExp> sameSign  = new ArrayList<FExp>();
+            private final ArrayList<FExp> otherSign = new ArrayList<FExp>();
+
+            private LinearTerms(Map<String,FVariable> variables, boolean parameters) {
+                this.variables  = variables;
+                this.parameters = parameters;
+            }
+
+            /** 
+             * Returns null if the equation does not have this form. 
+             *
+             * @param parameters  allow factors that can turn out to be zero when the model is simulated
+             */
+            static LinearTerms create(FEquation eqn, String name, Map<String,FVariable> variables, boolean parameters) {
+                LinearTerms res = new LinearTerms(variables, parameters);
+                for (FExp term : eqn.terms()) {
+                    if (term.nbrUses(name) > 0) {
+                        if (res.active != null) {
+                            return null;
+                        }
+                        res.active = term;
+                    }
+                }
+                if (res.active == null || !res.findFactors(res.active, name, false)) {
+                    return null;
+                }
+                for (FExp term : eqn.terms()) {
+                    if (term != res.active) {
+                        (term.isNegativeTerm() == res.active.isNegativeTerm() ? res.sameSign : res.otherSign).add(term);
+                    }
+                }
+                return res;
+            }
+
+            private boolean findFactors(FExp exp, String name, boolean inverted) {
+                if (exp.nbrUses(name) == 0) {
+                    (inverted ? divisors : factors).add(exp);
+                    return isFactor(exp, inverted || parameters);
+                } else if (isVariable(exp)) {
+                    return !inverted;
+                } else if (exp instanceof FNegExp) {
+                    negative = !negative;
+                    return findFactors(((FNegExp) exp).getFExp(), name, inverted);
+                } else if (exp instanceof FDotMulExp) {
+                    FDotMulExp mul = (FDotMulExp) exp;
+                    return findFactors(mul.getLeft(), name, inverted) && findFactors(mul.getRight(), name, inverted);
+                } else if (exp instanceof FDotDivExp) {
+                    FDotDivExp div = (FDotDivExp) exp;
+                    return findFactors(div.getLeft(), name, inverted) && findFactors(div.getRight(), name, !inverted);
+                } else {
+                    return false;
+                }
+            }
+
+            /** Is this a value that does not change, and that is known not to be zero unless parameters are allowed? */
+            private boolean isFactor(FExp exp, boolean parameters) {
+                if (exp instanceof FNegExp) {
+                    return isFactor(((FNegExp) exp).getFExp(), parameters);
+                } else if (exp instanceof FNumericLitExp) {
+                    return exp.ceval().realValue() != 0;
+                } else if (!isVariable(exp)) {
+                    return false;
+                }
+                FVariable fv = variables.get(((FAccessExp) exp).getFAccess().name());
+                return fv != null && fv.variability().parameterOrLess() && (parameters || isKnownNonZero(fv));
+            }
+
+            /** Parameters that are not evaluated by the compiler can be set to zero later. */
+            private static boolean isKnownNonZero(FVariable fv) {
+                if (!fv.variability().evalOrLess() && !fv.variability().structParameterVariability()) {
+                    return false;
+                }
+                try {
+                    CValue val = fv.ceval();
+                    return !val.isUnknown() && val.realValue() != 0;
+                } catch (ConstantEvaluationException e) {
+                    return false;
+                }
+            }
+            /** The value of the variable. This uses the nodes of the equation. */
+            FExp solution() {
+                FExp res = sum(otherSign);
+                if (!sameSign.isEmpty()) {
+                    res = res == null ? new FNegExp(sum(sameSign)) : new FSubExp(res, sum(sameSign));
+                }
+                if (res == null) {
+                    res = new FRealLitExp(0);
+                }
+                if (negative) {
+                    res = new FNegExp(res);
+                }
+                for (FExp exp : divisors) {
+                    res = new FMulExp(res, exp);
+                }
+                for (FExp exp : factors) {
+                    res = new FDivExp(res, exp);
+                }
+                return res;
+            }
+
+            private static FExp sum(ArrayList<FExp> terms) {
+                FExp res = null;
+                for (FExp term : terms) {
+                    res = res == null ? term : new FAddExp(res, term);
+                }
+                return res;
+            }
+        }
+
+        /**
+         * Put everything in the class, and remove the clock variables.
+         */
+        private void finish() {
+            ArrayList<FVariable> vars = new ArrayList<FVariable>();
+            for (FVariable fv : fclass.getFVariables()) {
+                if (!fv.isClock()) {
+                    vars.add(fv);
+                }
+            }
+            for (FVariable fv : newVariables) {
+                if (!fv.isClock()) {
+                    vars.add(fv);
+                }
+            }
+            fclass.setFVariableList(new List<FVariable>(vars));
+            fclass.setFAbstractEquationList(new List<FAbstractEquation>(newEquations));
+            initialEquations.addAll(newInitialEquations);
+            fclass.setFInitialEquationList(new List<FAbstractEquation>(initialEquations));
+        }
+    }
+
+}

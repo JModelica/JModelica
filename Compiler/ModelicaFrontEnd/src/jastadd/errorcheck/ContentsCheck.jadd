@@ -269,6 +269,7 @@ aspect ContentCheck {
 
     public void InstAssignable.contentCheck(ErrorCheckType checkType) {
         super.contentCheck(checkType);
+        contentCheckClock();
         if (isDeclaredInput() || isDeclaredOutput()) {
             InstComponentDecl inherit = inheritsInputOutputFrom();
             if (inherit != null)
@@ -477,12 +478,14 @@ aspect ContentCheck {
 	public void FWhenEquation.contentCheck(ErrorCheckType checkType) {
 		// TODO: check that two when clauses do not assign the same variable
 		super.contentCheck(checkType);
-		if (inWhen())
+		if (inWhen() || inClockedWhen())
 			error("Nestled when clauses are not allowed");
 		else if (getType().isInitial() || isInitial()) {
 			error("When equations are not allowed in initial equation sections");
 		} else {
-			if (!isBalancedAssignments())
+			if (isClockedWhen() && hasElse())
+				CLOCKED_WHEN_WITH_ELSEWHEN.invoke(this);
+			else if (!isBalancedAssignments())
 				error("All branches in when equation must assign the same variables");
 		}
 	}

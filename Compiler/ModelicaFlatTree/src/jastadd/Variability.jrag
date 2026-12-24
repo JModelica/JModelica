@@ -298,7 +298,7 @@ aspect Variability {
     }
     
     public void FWhenEquation.updateVariabilityForVariablesInWhen(boolean inWhen) {
-        super.updateVariabilityForVariablesInWhen(true);
+        super.updateVariabilityForVariablesInWhen(!isClockedWhen());
     }
     
     public void FWhenStmt.updateVariabilityForVariablesInWhen(boolean inWhen) {

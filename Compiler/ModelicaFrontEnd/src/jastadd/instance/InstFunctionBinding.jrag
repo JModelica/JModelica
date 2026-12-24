@@ -258,6 +258,10 @@ aspect InstFunctionBinding {
                 return res;
             }
 
+            public boolean contains(String name) {
+                return map.containsKey(name.startsWith(MATH_PREF) ? name.substring(MATH_LEN) : name);
+            }
+
             public boolean isInfArgs(String name) {
                 BuiltInCreator creator = map.get(name);
                 return creator != null && creator.isInfArgs();
@@ -295,7 +299,6 @@ aspect InstFunctionBinding {
                 map.put("pre",             new BuiltInCreator(BIT.NONE, new InstPreExp(),       1));
                 map.put("edge",            new BuiltInCreator(BIT.NONE, new FEdgeExp(),         1));
                 map.put("change",          new BuiltInCreator(BIT.NONE, new FChangeExp(),       1));
-                map.put("sample",          new BuiltInCreator(BIT.NONE, new FSampleExp(),       2));
                 map.put("initial",         new BuiltInCreator(BIT.NONE, new FInitialExp(),      0));
                 map.put("terminal",        new BuiltInCreator(BIT.NONE, new FTerminalExp(),     0));
                 map.put("terminate",       new BuiltInCreator(BIT.NONE, new FTerminate(),       1));
@@ -340,6 +343,19 @@ aspect InstFunctionBinding {
                 map.put("assert",          new VarArgsBuiltInCreator(new FAssert(),    2, 3));
                 map.put("delay",           new VarArgsBuiltInCreator(new FDelayExp(),  2, 3));
                 map.put("spatialDistribution", new VarArgsBuiltInCreator(new FSpatialDistExp(), 4, 6, true));
+                // Synchronous language elements. Note that there are two kinds of sample().
+                map.put("sample",          new SampleCreator());
+                map.put("Clock",           new ClockConstructorCreator());
+                map.put("!Clock",          new ClockConstructorCreator());
+                map.put("previous",        new BuiltInCreator(BIT.NONE, new FPreviousExp(), 1));
+                map.put("hold",            new BuiltInCreator(BIT.NONE, new FHoldExp(),     1));
+                map.put("noClock",         new BuiltInCreator(BIT.NONE, new FNoClockExp(),  1));
+                map.put("subSample",       new VarArgsBuiltInCreator(new FSubSampleExp(),   1, 2));
+                map.put("superSample",     new VarArgsBuiltInCreator(new FSuperSampleExp(), 1, 2));
+                map.put("shiftSample",     new VarArgsBuiltInCreator(new FShiftSampleExp(), 1, 3));
+                map.put("backSample",      new VarArgsBuiltInCreator(new FBackSampleExp(),  1, 3));
+                map.put("interval",        new VarArgsBuiltInCreator(new FIntervalExp(),    0, 1));
+                map.put("firstTick",       new VarArgsBuiltInCreator(new FFirstTickExp(),   0, 1));
                 //       name                                    math       node              # args
                 map.put("Connections.branch", new BuiltInCreator(BIT.NONE, new FConnBranch(),    2));
                 map.put("Connections.root",   new BuiltInCreator(BIT.NONE, new FConnRoot(),      1));
@@ -454,6 +470,85 @@ aspect InstFunctionBinding {
                 }
 			}
 			
+            /**
+             * Creates nodes for the time event operator sample(start, interval) and the clock 
+             * conversion operator sample(u) or sample(u, clock).
+             */
+            private static class SampleCreator extends BuiltInCreator {
+
+                public SampleCreator() {
+                    super(BIT.NONE, new FSampleExp(), 2);
+                }
+
+                public FBuiltInFunctionCall create(InstFunctionArgument[] args) {
+                    InstFunctionArgument first  = args[0].isGiven() ? args[0] : args[2];
+                    InstFunctionArgument second = args[1].isGiven() ? args[1] : args[3];
+                    boolean wrong = !first.isGiven() || args[0].isGiven() && args[2].isGiven() 
+                            || args[1].isGiven() && args[3].isGiven();
+                    if (!wrong && second.isGiven() && !second.getFExp().type().isClock()) {
+                        FSampleExp res = new FSampleExp();
+                        res.setChild(extractFExp(first), res.argsOffset());
+                        res.setChild(extractFExp(second), res.argsOffset() + 1);
+                        return res;
+                    }
+                    FClockedSampleExp res = new FClockedSampleExp();
+                    res.setFExp(extractFExp(first));
+                    if (wrong) {
+                        res.setWrongArguments();
+                    } else if (second.isGiven()) {
+                        res.setClock(extractFExp(second));
+                    }
+                    return res;
+                }
+            }
+
+            /**
+             * Creates nodes for the clock constructors, which differ in the names and types of their arguments.
+             */
+            private static class ClockConstructorCreator extends BuiltInCreator {
+
+                /**
+                 * Positions in the declaration in PredefinedTypes.jrag of the arguments that belong with
+                 * intervalCounter, interval, condition and c.
+                 */
+                private static final int[] SECOND = { 6, -1, 7, 8 };
+
+                public ClockConstructorCreator() {
+                    super(BIT.NONE, new FClockConstructor(), 0);
+                }
+
+                public FBuiltInFunctionCall create(InstFunctionArgument[] args) {
+                    FClockConstructor res = new FClockConstructor();
+                    int first  = -1;
+                    int second = -1;
+                    for (int i = 0; i < args.length; i++) {
+                        if (args[i].isGiven()) {
+                            if (i == 0 || i >= 2 && i <= 5) {
+                                if (first >= 0) {
+                                    res.setWrongArguments();
+                                }
+                                first = i;
+                            } else {
+                                if (second >= 0) {
+                                    res.setWrongArguments();
+                                }
+                                second = i;
+                            }
+                        }
+                    }
+                    if (second >= 0 && first < 0 || first >= 2 && second >= 2 && SECOND[first - 2] != second) {
+                        res.setWrongArguments();
+                    }
+                    if (first >= 0) {
+                        res.setFirst(extractFExp(args[first]));
+                    }
+                    if (second >= 0) {
+                        res.setSecond(extractFExp(args[second]));
+                    }
+                    return res;
+                }
+            }
+
 			private static class UnsupportedBuiltInCreator extends InfArgsBuiltInCreator {
 				
 				private static final FUnsupportedBuiltIn tmpl = new FUnsupportedBuiltIn();
@@ -765,19 +860,22 @@ aspect InstFunctionBinding {
                 }
             }
 
+            // A class of the user can have the same name as a built-in function
+            boolean builtIn = builtInTranslator.contains(name) && namedTarget.isBuiltInFunction();
+
             /* If we can't resolve the name as a function or record, don't try to bind arguments, 
              * just leave it for the error check. */
             if (!target.isCallable())
                 return this;
 
             // Bind arguments
-            boolean infArgs = builtInTranslator.isInfArgs(name);
+            boolean infArgs = builtIn && builtInTranslator.isInfArgs(name);
             if (binding == null)
                 binding = new ArgumentBinding(target, this, infArgs);
 
             // Create replacement node.
             FAbstractFunctionCall n = null;
-            if (binding.isOK()) 
+            if (builtIn && binding.isOK()) 
                 n = builtInTranslator.create(name, binding.bound());
             if (n == null) {
                 if (target.isRecord() && binding.isOK()) {
@@ -801,6 +899,15 @@ aspect InstFunctionBinding {
             return n;
         }
     }
+    
+    /**
+     * Is this one of the functions, or types with a conversion function, that are predefined, or a function 
+     * in a package? Some functions of the standard library are treated like built-in ones.
+     */
+    syn boolean InstPartialFunction.isBuiltInFunction() = false;
+    syn boolean InstClassDecl.isBuiltInFunction()       = 
+        !isUnknown() && (qualifiedName().indexOf('.') >= 0 || getSrcClassDecl().isBuiltInClass());
+
     private boolean InstFunctionCall.bound = false;
     public boolean InstFunctionCall.generated = false;
     
@@ -908,6 +1015,7 @@ aspect InstFunctionBinding {
 	eq FDelayExp.getChild().inVectorizedCall()              = isArray();
 	eq FSpatialDistExp.getChild().inVectorizedCall()        = isArray();
 	eq FHomotopyExp.getChild().inVectorizedCall()           = isArray();
+	eq FClockedUnary.getChild().inVectorizedCall()          = isArray();
 
     /**
      * Check if this argument is vectorized.

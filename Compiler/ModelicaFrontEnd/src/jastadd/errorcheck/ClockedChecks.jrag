@@ -1,0 +1,214 @@
+/*
+    Copyright (C) 2026 JModelica.org contributors
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, version 3 of the License.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/**
+ * Error checks in the instance tree for the synchronous language elements.
+ *
+ * Errors that depend on how the equations are divided into partitions are found in 
+ * ClockedPartitions.jrag.
+ */
+aspect ClockedChecks {
+
+    public static final SimpleProblemProducer ASTNode.CLOCKED_OPERATOR_IN_FUNCTION =
+            new SimpleErrorProducer("CLOCKED_OPERATOR_IN_FUNCTION", ProblemKind.SEMANTIC,
+                    "The %s() operator may not be used inside functions");
+    public static final SimpleProblemProducer ASTNode.CLOCK_CONSTRUCTOR_ARGUMENTS =
+            new SimpleErrorProducer("CLOCK_CONSTRUCTOR_ARGUMENTS", ProblemKind.SEMANTIC,
+                    "Calling %s(): the arguments do not match any of the forms of the operator");
+    public static final SimpleProblemProducer ASTNode.CLOCKED_ARGUMENT_TYPE =
+            new SimpleErrorProducer("CLOCKED_ARGUMENT_TYPE", ProblemKind.SEMANTIC,
+                    "Calling %s(): types of argument and input are not compatible, %s must be %s: %s");
+    public static final SimpleProblemProducer ASTNode.CLOCKED_ARGUMENT_NOT_VARIABLE =
+            new SimpleErrorProducer("CLOCKED_ARGUMENT_NOT_VARIABLE", ProblemKind.SEMANTIC,
+                    "Calling %s(): argument must be a variable: %s");
+    public static final SimpleProblemProducer ASTNode.CLOCKED_ARGUMENT_NOT_PARAMETER =
+            new SimpleErrorProducer("CLOCKED_ARGUMENT_NOT_PARAMETER", ProblemKind.SEMANTIC,
+                    "Calling %s(): %s must be a parameter expression that can be evaluated during compilation: %s");
+    public static final SimpleProblemProducer ASTNode.CLOCKED_ARGUMENT_TOO_SMALL =
+            new SimpleErrorProducer("CLOCKED_ARGUMENT_TOO_SMALL", ProblemKind.SEMANTIC,
+                    "Calling %s(): %s must be at least %s: %s");
+    public static final SimpleProblemProducer ASTNode.CLOCKED_WHEN_WITH_ELSEWHEN =
+            new SimpleErrorProducer("CLOCKED_WHEN_WITH_ELSEWHEN", ProblemKind.SEMANTIC,
+                    "When equations with a clock can not have an elsewhen part");
+    public static final SimpleProblemProducer ASTNode.CLOCK_IN_FUNCTION =
+            new SimpleErrorProducer("CLOCK_IN_FUNCTION", ProblemKind.SEMANTIC,
+                    "Variables of type Clock are not allowed in functions");
+
+    public void FClockedExp.contentCheck(ErrorCheckType checkType) {
+        super.contentCheck(checkType);
+        if (inFunction()) {
+            CLOCKED_OPERATOR_IN_FUNCTION.invoke(this, builtInName());
+        }
+    }
+
+    public void FClockedExp.complianceCheck(ErrorCheckType checkType) {
+        ONLY_FMU_FUNCTION_LIKE_OPERATOR.invoke(this, builtInName());
+    }
+
+    eq FClockedExp.getOriginalArg().argumentDefinedTypeValid()         = false;
+    eq FClockedExp.getOriginalArg().argumentTypeValid(FType type)      = true;  // Checked below
+    eq FSampleExp.getOriginalArg(int i).argumentDefinedTypeValid()     = i < 2;
+    eq FSampleExp.getOriginalArg(int i).argumentTypeValid(FType type)  = true;
+
+    /**
+     * Check that an argument is a scalar of the correct type.
+     */
+    protected boolean FClockedExp.checkArgument(FExp arg, String name, boolean ok, String expected) {
+        if (arg.type().isUnknown()) {
+            return false;
+        }
+        if (!ok || !arg.type().isScalar()) {
+            CLOCKED_ARGUMENT_TYPE.invoke(arg, builtInName(), name, expected, arg);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Check that an argument is an Integer that is known during compilation and not less than a limit.
+     */
+    protected void FClockedExp.checkIntegerArgument(ErrorCheckType checkType, FExp arg, String name, int min) {
+        if (!checkArgument(arg, name, arg.type().isInteger(), "a scalar Integer")) {
+            return;
+        }
+        if (!arg.variability().parameterOrLess()) {
+            CLOCKED_ARGUMENT_NOT_PARAMETER.invoke(arg, builtInName(), name, arg);
+            return;
+        }
+        arg.markAsStructuralParameter(checkType);
+        try {
+            CValue val = arg.ceval();
+            if (val.hasIntValue()) {
+                if (val.intValue() < min) {
+                    String text = arg.toString();
+                    String num  = Integer.toString(val.intValue());
+                    CLOCKED_ARGUMENT_TOO_SMALL.invoke(arg, builtInName(), name, min, text.equals(num) ? num : text + " = " + num);
+                }
+            }
+        } catch (ConstantEvaluationException e) {
+            CLOCKED_ARGUMENT_NOT_PARAMETER.invoke(arg, builtInName(), name, arg);
+        }
+    }
+
+    public void FClockConstructor.typeCheck(ErrorCheckType checkType) {
+        if (hasWrongArguments()) {
+            CLOCK_CONSTRUCTOR_ARGUMENTS.invoke(this, builtInName());
+            return;
+        }
+        if (!hasFirst() || getFirst().type().isUnknown()) {
+            return;
+        }
+        FType first = getFirst().type();
+        if (first.isInteger()) {
+            if (checkArgument(getFirst(), "the interval counter", true, "a scalar Integer") && getFirst().variability().parameterOrLess()) {
+                // The factors between clocks are computed from it
+                getFirst().markAsStructuralParameter(checkType);
+            }
+            if (hasSecond()) {
+                checkIntegerArgument(checkType, getSecond(), "the resolution", 1);
+            }
+        } else if (first.isReal()) {
+            checkArgument(getFirst(), "the interval", true, "a scalar Real");
+            if (hasSecond()) {
+                CLOCK_CONSTRUCTOR_ARGUMENTS.invoke(this, builtInName());
+            }
+        } else if (first.isBoolean()) {
+            checkArgument(getFirst(), "the condition", true, "a scalar Boolean");
+            if (hasSecond()) {
+                checkArgument(getSecond(), "the start interval", getSecond().type().isNumeric(), "a scalar Real");
+            }
+        } else if (first.isClock()) {
+            checkArgument(getFirst(), "the clock", true, "a scalar Clock");
+            if (!hasSecond()) {
+                CLOCK_CONSTRUCTOR_ARGUMENTS.invoke(this, builtInName());
+            } else if (checkArgument(getSecond(), "the solver method", getSecond().type().isString(), "a scalar String")) {
+                if (getSecond().variability().parameterOrLess()) {
+                    getSecond().markAsStructuralParameter(checkType);
+                } else {
+                    CLOCKED_ARGUMENT_NOT_PARAMETER.invoke(getSecond(), builtInName(), "the solver method", getSecond());
+                }
+            }
+        } else {
+            checkArgument(getFirst(), "the first argument", false, "a scalar Integer, Real, Boolean or Clock");
+        }
+    }
+
+    public void FClockedUnary.typeCheck(ErrorCheckType checkType) {
+        if (hasWrongArguments()) {
+            CLOCK_CONSTRUCTOR_ARGUMENTS.invoke(this, builtInName());
+            return;
+        }
+        FType type = getFExp().type();
+        if (!type.isUnknown() && (!type.scalarType().isPrimitive() && !type.isRecord() || type.isClock() && !allowsClock())) {
+            CLOCKED_ARGUMENT_TYPE.invoke(getFExp(), builtInName(), "the first argument", 
+                    allowsClock() ? "of a primitive type, a record or a Clock" : "of a primitive type or a record", getFExp());
+        } else if (needsVariable() && !getFExp().isAccess() && !getFExp().variability().parameterOrLess()) {
+            CLOCKED_ARGUMENT_NOT_VARIABLE.invoke(getFExp(), builtInName(), getFExp());
+        }
+    }
+
+    /**
+     * Can the first argument of this operator be a clock?
+     */
+    syn boolean FClockedUnary.allowsClock() = false;
+    eq FSubClockExp.allowsClock()           = true;
+
+    /**
+     * Must the first argument of this operator be a variable, because its start value is used?
+     */
+    syn boolean FClockedUnary.needsVariable() = false;
+    eq FPreviousExp.needsVariable()           = true;
+    eq FHoldExp.needsVariable()               = true;
+    eq FBackSampleExp.needsVariable()         = !getFExp().type().isClock();
+
+    public void FClockedSampleExp.typeCheck(ErrorCheckType checkType) {
+        super.typeCheck(checkType);
+        if (hasClock()) {
+            checkArgument(getClock(), "the second argument", getClock().type().isClock(), "a scalar Clock");
+        }
+    }
+
+    public void FSubClockExp.typeCheck(ErrorCheckType checkType) {
+        super.typeCheck(checkType);
+        if (hasFactor()) {
+            checkIntegerArgument(checkType, getFactor(), factorName(), 0);
+        }
+        if (hasResolution()) {
+            checkIntegerArgument(checkType, getResolution(), "the resolution", 1);
+        }
+    }
+
+    syn String FSubClockExp.factorName() = "the factor";
+    eq FShiftSampleExp.factorName()      = "the shift counter";
+    eq FBackSampleExp.factorName()       = "the back counter";
+
+    public void FTickExp.typeCheck(ErrorCheckType checkType) {}
+
+    protected void InstAssignable.contentCheckClock() {
+        if (isClock() && inFunction()) {
+            CLOCK_IN_FUNCTION.invoke(this);
+        }
+    }
+
+    public FExp FClockedExp.flatten(final Flattener f) {
+        return mapArguments(new ClockedArgumentMapper() {
+            public FExp map(FExp arg) {
+                return arg.flatten(f);
+            }
+        });
+    }
+
+}

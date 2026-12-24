@@ -53,7 +53,8 @@ int jmi_ode_jacobian_attach(void* cvode_mem, jmi_ode_problem_t* problem,
  * The others have so few operations that the exact number does not matter. */
 #define SPARSE_OPERATION_COST 2.0
 
-/* It takes 10 to 50 microseconds to wake threads and wait for them. */
+/* With less than this, do not even try. It took 4 microseconds to wake three threads and wait for them on Windows, and
+ * 120 to 260 in a virtual machine with Linux, so the time with threads is always measured as well. */
 #define MIN_TIME_FOR_THREADS 50e-6
 
 /* The least that a thread should do for a model with has_iterations, as a number of evaluations times the

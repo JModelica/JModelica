@@ -97,4 +97,49 @@ package BundleTests
   equation
     y = table.y[1];
   end Table;
+
+  model Table4 "The functions for tables that the Modelica Standard Library has since version 4"
+    class ExternalTable
+      extends ExternalObject;
+      function constructor
+        input Real table[:, 2];
+        input Integer columns[:] = {2};
+        output ExternalTable result;
+        external "C" result = ModelicaStandardTables_CombiTable1D_init3("NoName", "NoName", table,
+            size(table, 1), size(table, 2), columns, size(columns, 1), 1, 2, 0, ",", 0)
+          annotation (Include="#include \"ModelicaStandardTables.h\"",
+            Library={"ModelicaStandardTables", "ModelicaIO", "ModelicaMatIO", "zlib"});
+      end constructor;
+      function destructor
+        input ExternalTable table;
+        external "C" ModelicaStandardTables_CombiTable1D_close(table)
+          annotation (Include="#include \"ModelicaStandardTables.h\"",
+            Library={"ModelicaStandardTables", "ModelicaIO", "ModelicaMatIO", "zlib"});
+      end destructor;
+    end ExternalTable;
+
+    function value
+      input ExternalTable table;
+      input Real u;
+      output Real y;
+      external "C" y = ModelicaStandardTables_CombiTable1D_getValue(table, 1, u)
+        annotation (Include="#include \"ModelicaStandardTables.h\"",
+          Library={"ModelicaStandardTables", "ModelicaIO", "ModelicaMatIO", "zlib"});
+    end value;
+
+    function lastAbscissa
+      input ExternalTable table;
+      output Real u;
+      external "C" u = ModelicaStandardTables_CombiTable1D_maximumAbscissa(table)
+        annotation (Include="#include \"ModelicaStandardTables.h\"",
+          Library={"ModelicaStandardTables", "ModelicaIO", "ModelicaMatIO", "zlib"});
+    end lastAbscissa;
+
+    ExternalTable table = ExternalTable([0, 0; 1, 1; 2, 4]);
+    output Real y;
+    output Real last;
+  equation
+    y = value(table, time);
+    last = lastAbscissa(table);
+  end Table4;
 end BundleTests;

@@ -65,6 +65,7 @@ CASES = [
     Case("BundleTests.Bounce", "cs", "2.0", 1.0,
          {"firstImpact": (math.sqrt(2 / 9.81), 1e-4)}),
     Case("BundleTests.Table", "me", "2.0", 1.5, {"y": (2.5, 1e-6)}),
+    Case("BundleTests.Table4", "cs", "2.0", 1.5, {"y": (2.5, 1e-6), "last": (2.0, 1e-9)}),
     # The filter's DC gain is one half. By 60 s the step response has settled.
     Case("Modelica.Electrical.Analog.Examples.CauerLowPassAnalog", "cs", "2.0", 60.0,
          {"C5.v": (0.5, 0.02)}, files=[]),

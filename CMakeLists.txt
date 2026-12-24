@@ -91,6 +91,7 @@ install(DIRECTORY XML/ DESTINATION XML FILES_MATCHING PATTERN "*.xsd" PATTERN "L
 install(DIRECTORY ThirdParty/MSL/Modelica ThirdParty/MSL/ModelicaServices
         DESTINATION ThirdParty/MSL)
 install(FILES ThirdParty/MSL/Complex.mo DESTINATION ThirdParty/MSL)
+install(FILES ThirdParty/ModelicaExternalC/LICENSE DESTINATION ThirdParty/ModelicaExternalC)
 
 # Custom target for Java compiler
 add_custom_target(compiler_build

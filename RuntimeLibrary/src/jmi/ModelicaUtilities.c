@@ -18,39 +18,62 @@
 */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
 #include "ModelicaUtilities.h"
 #include "jmi_global.h"
 
-
 #define BUF_SIZE 1024
 #define BUF_OVERRUN_TAG "..."
-#define BUF_OVERRUN_TAG_LEN sizeof(BUF_OVERRUN_TAG)
 
-void ModelicaMessage(const char* string) 
+/* Write a message to a buffer of BUF_SIZE, with dots at the end if it does not fit. */
+static void format_message(char* buf, const char* format, va_list args)
+{
+    int n = vsnprintf(buf, BUF_SIZE, format, args);
+    if (n < 0 || n >= BUF_SIZE)
+        strcpy(buf + BUF_SIZE - sizeof(BUF_OVERRUN_TAG), BUF_OVERRUN_TAG);
+}
+
+void ModelicaMessage(const char* string)
 {
     /* TODO: This is an informative message, not a warning, but is rather important. Change once log level is made separate from message category. */
     jmi_global_log(1, "ModelicaMessage", "<msg:%s>", string);
 }
 
-void ModelicaFormatMessage(const char* string, ...)
+void ModelicaFormatMessage(const char* format, ...)
 {
-    va_list arg_ptr;
-    va_start(arg_ptr, string);
-    ModelicaVFormatMessage(string, arg_ptr);
-    va_end(arg_ptr);
+    va_list args;
+    va_start(args, format);
+    ModelicaVFormatMessage(format, args);
+    va_end(args);
 }
 
-void ModelicaVFormatMessage(const char* string, va_list arg_ptr) 
+void ModelicaVFormatMessage(const char* format, va_list args)
 {
     char buf[BUF_SIZE];
-    int n;
-
-    n = vsnprintf(buf, BUF_SIZE, string, arg_ptr);
-    if (n == -1 || n >= BUF_SIZE)
-    	strcpy(BUF_OVERRUN_TAG, buf + BUF_SIZE - BUF_OVERRUN_TAG_LEN);
+    format_message(buf, format, args);
     ModelicaMessage(buf);
+}
+
+void ModelicaWarning(const char* string)
+{
+    jmi_global_log(1, "ModelicaWarning", "<msg:%s>", string);
+}
+
+void ModelicaFormatWarning(const char* format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    ModelicaVFormatWarning(format, args);
+    va_end(args);
+}
+
+void ModelicaVFormatWarning(const char* format, va_list args)
+{
+    char buf[BUF_SIZE];
+    format_message(buf, format, args);
+    ModelicaWarning(buf);
 }
 
 void ModelicaError(const char* string)
@@ -58,39 +81,47 @@ void ModelicaError(const char* string)
     jmi_global_log(1, "ModelicaError", "<msg:%s>", string);
     jmi_throw();
     jmi_global_log(1, "Error", "<msg:%s>", "Could not throw an exception from ModelicaError");
+    /* The caller is compiled for a function that does not return. */
+    abort();
 }
 
-void ModelicaFormatError(const char* string, ...)
+void ModelicaFormatError(const char* format, ...)
 {
-    va_list arg_ptr;
-    va_start(arg_ptr, string);
-    ModelicaVFormatError(string, arg_ptr);
-    va_end(arg_ptr);
+    va_list args;
+    va_start(args, format);
+    ModelicaVFormatError(format, args);
+    /* No va_end(), because this does not return. */
 }
 
-void ModelicaVFormatError(const char* string, va_list arg_ptr)
+void ModelicaVFormatError(const char* format, va_list args)
 {
     char buf[BUF_SIZE];
-    int n;
-
-    n = vsnprintf(buf, BUF_SIZE, string, arg_ptr);
-    if (n == -1 || n >= BUF_SIZE)
-        strcpy(BUF_OVERRUN_TAG, buf + BUF_SIZE - BUF_OVERRUN_TAG_LEN);
+    format_message(buf, format, args);
     ModelicaError(buf);
 }
 
-char* ModelicaAllocateString(size_t len) 
+char* ModelicaAllocateString(size_t len)
 {
     char* c = ModelicaAllocateStringWithErrorReturn(len);
     if (c == NULL) {
-        ModelicaFormatError("Could not allocate memory for string with length %d.", len);
+        ModelicaFormatError("Could not allocate memory for string with length %lu.", (unsigned long) len);
     }
     return c;
-
 }
 
-char* ModelicaAllocateStringWithErrorReturn(size_t len) 
+char* ModelicaAllocateStringWithErrorReturn(size_t len)
 {
     char* res = (char*) jmi_global_calloc(len + 1, sizeof(char));
     return res;
+}
+
+char* ModelicaDuplicateString(const char* str)
+{
+    return strcpy(ModelicaAllocateString(strlen(str)), str);
+}
+
+char* ModelicaDuplicateStringWithErrorReturn(const char* str)
+{
+    char* res = ModelicaAllocateStringWithErrorReturn(strlen(str));
+    return res == NULL ? NULL : strcpy(res, str);
 }

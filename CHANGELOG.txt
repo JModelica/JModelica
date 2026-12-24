@@ -2,6 +2,9 @@ Unreleased
 ----------
 *   [NEW] Co-Simulation FMUs use the structure of the model in CVode: the Jacobian takes one evaluation of the model for each group of independent states instead of one for each state, and large sparse systems get a sparse linear solver. The runtime option _cs_linear_solver turns it off.
 *   [FIXED] Runtime options that are set between fmi2SetupExperiment and fmi2EnterInitializationMode are no longer ignored.
+*   [NEW] The external C functions of the Modelica Standard Library are those of version 4.1.0. Models that use the tables of version 4 compile now. Version 3.2.2 is still the one that is included.
+*   [FIXED] In the C code, an array that is an input of an external function is const, as the Modelica specification says.
+*   [FIXED] A message of more than 1023 characters from an external function no longer stops the simulation with a crash.
 
 2.15.0 (December 2026): Portable bundles
 ----------------------------------------

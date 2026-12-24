@@ -1661,9 +1661,6 @@ annotation(__JModelica(UnitTesting(tests={
 
 Error at line 6, column 9, in file '...', CLOCKED_PARTITION_NO_SOLVER_METHOD:
   The clocked partition that contains x is a continuous-time one because of time, but has no solver method. Use Clock(c, solverMethod=...) to give it one, or sample() for values from outside the partition
-
-Warning at line 6, column 9, in file '...', CLOCK_NOT_INFERRED:
-  Could not infer a clock for the partition that contains x, using Clock(1.0)
 ")})));
 end NoSolverMethod2;
 

@@ -258,6 +258,10 @@ aspect InstFunctionBinding {
                 return res;
             }
 
+            public boolean contains(String name) {
+                return map.containsKey(name.startsWith(MATH_PREF) ? name.substring(MATH_LEN) : name);
+            }
+
             public boolean isInfArgs(String name) {
                 BuiltInCreator creator = map.get(name);
                 return creator != null && creator.isInfArgs();
@@ -856,19 +860,22 @@ aspect InstFunctionBinding {
                 }
             }
 
+            // A class of the user can have the same name as a built-in function
+            boolean builtIn = builtInTranslator.contains(name) && namedTarget.isBuiltInFunction();
+
             /* If we can't resolve the name as a function or record, don't try to bind arguments, 
              * just leave it for the error check. */
             if (!target.isCallable())
                 return this;
 
             // Bind arguments
-            boolean infArgs = builtInTranslator.isInfArgs(name);
+            boolean infArgs = builtIn && builtInTranslator.isInfArgs(name);
             if (binding == null)
                 binding = new ArgumentBinding(target, this, infArgs);
 
             // Create replacement node.
             FAbstractFunctionCall n = null;
-            if (binding.isOK()) 
+            if (builtIn && binding.isOK()) 
                 n = builtInTranslator.create(name, binding.bound());
             if (n == null) {
                 if (target.isRecord() && binding.isOK()) {
@@ -892,6 +899,15 @@ aspect InstFunctionBinding {
             return n;
         }
     }
+    
+    /**
+     * Is this one of the functions, or types with a conversion function, that are predefined, or one of 
+     * the functions of Modelica.Math that are treated like them?
+     */
+    syn boolean InstPartialFunction.isBuiltInFunction() = false;
+    syn boolean InstClassDecl.isBuiltInFunction()       = 
+        !isUnknown() && (getSrcClassDecl().isBuiltInClass() || qualifiedName().startsWith("Modelica.Math."));
+
     private boolean InstFunctionCall.bound = false;
     public boolean InstFunctionCall.generated = false;
     

@@ -126,6 +126,18 @@ package BundleTests
     slow = subSample(n, 4);
   end Clocks;
 
+  model ClockedLoop "x = 1.5 with a = 2. With a = 0 the first equation does not give x, and x ^ 3 = 0.375"
+    parameter Real a = 2;
+    Real x(start = 1);
+    Real y;
+    Real s;
+    Real held;
+  equation
+    s = sample(1.0, Clock(1, 10));
+    y = 0.5 * s - a * x;
+    x ^ 3 + y = 0.875 * s;
+    held = hold(x);
+  end ClockedLoop;
   model Table "ModelicaStandardTables. Linear interpolation of t^2 between 0, 1 and 2"
     Modelica.Blocks.Sources.CombiTimeTable table(table = [0, 0; 1, 1; 2, 4]);
     output Real y;

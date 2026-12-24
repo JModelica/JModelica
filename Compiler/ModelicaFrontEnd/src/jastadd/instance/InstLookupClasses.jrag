@@ -302,6 +302,14 @@ aspect InstLookupClasses {
             if (bcd.matches(name))
                 return InstLookupResult.found(bcd); 
         
+        // TODO: propagate information about the class from where
+        // the lookup is requested, so that version information
+        // stored in annotations can be retreived.
+        InstLookupResult<InstClassDecl> lib = lookupLibrary(name);
+        if (lib.successful())
+            return lib;
+
+        // The predefined classes are in an unnamed scope outside of all others
         for (InstClassDecl bcd : getInstPredefinedTypes()) 
             if (bcd.matches(name))
                 return InstLookupResult.found(bcd); 
@@ -310,10 +318,7 @@ aspect InstLookupClasses {
             if (bcd.matches(name))
                 return InstLookupResult.found(bcd); 
 
-        // TODO: propagate information about the class from where
-        // the lookup is requested, so that version information
-        // stored in annotations can be retreived.
-        return lookupLibrary(name);
+        return InstLookupResult.notFound();
     }
 
     eq InstDot.getInstAccess(int i).lookupInstClass(String name)             = 

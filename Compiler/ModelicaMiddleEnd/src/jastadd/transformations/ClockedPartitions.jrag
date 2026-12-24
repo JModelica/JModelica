@@ -277,6 +277,10 @@ aspect ClockedPartitions {
             FVariable started;
             FVariable lastTick;
 
+            // Which equation gives which variable
+            final Map<String,FVariable> unknowns = new LinkedHashMap<String,FVariable>();
+            Matching matching;
+
             Partition find() {
                 Partition p = this;
                 while (p.parent != null) {
@@ -334,6 +338,8 @@ aspect ClockedPartitions {
         private final ArrayList<FAbstractEquation> initialEquations = new ArrayList<FAbstractEquation>();
         private final ArrayList<FAbstractEquation> newInitialEquations = new ArrayList<FAbstractEquation>();
         private final Map<FExp,FExp> eventExps          = new IdentityHashMap<FExp,FExp>();
+        /** For each variable of a clocked partition, the others in the equation that gives its value. */
+        private final Map<String,Set<String>> dependencies = new HashMap<String,Set<String>>();
         private FVariable startTime;
         private int numGenerated = 0;
         private boolean failed   = false;
@@ -1195,6 +1201,11 @@ aspect ClockedPartitions {
                     for (FAbstractEquation eqn : p.equations) {
                         replaceClockedExps(eqn, p);
                     }
+                    matchPartition(p);
+                }
+            }
+            for (Partition p : partitions) {
+                if (p.isClocked()) {
                     generatePartition(p);
                 } else {
                     for (FAbstractEquation eqn : p.equations) {
@@ -1976,6 +1987,69 @@ aspect ClockedPartitions {
         }
 
         /**
+         * Decide which equation gives which variable, and what each of them depends on. 
+         */
+        private void matchPartition(Partition p) {
+            for (FVariable fv : p.variables) {
+                if (!fv.isClock() && !fv.isInput()) {
+                    p.unknowns.put(fv.name(), fv);
+                }
+            }
+            p.matching = createMatching(p.equations, p.unknowns);
+            p.matching.match();
+            for (int i = 0; i < p.matching.eqns.size(); i++) {
+                int var = p.matching.eqnMatch[i];
+                if (var >= 0) {
+                    addDependencies(p.matching.eqns.get(i), Collections.singleton(p.matching.names.get(var)));
+                }
+            }
+            for (FAbstractEquation eqn : p.equations) {
+                if (!(eqn instanceof FEquation)) {
+                    Set<String> assigned = new HashSet<String>();
+                    collectAssigned(eqn, assigned);
+                    addDependencies(eqn, assigned);
+                }
+            }
+        }
+
+        private void addDependencies(FAbstractEquation eqn, Set<String> assigned) {
+            Set<String> used = new LinkedHashSet<String>();
+            collectVariables(eqn, used, false);
+            for (String name : assigned) {
+                Set<String> all = dependencies.get(name);
+                if (all == null) {
+                    all = new LinkedHashSet<String>();
+                    dependencies.put(name, all);
+                }
+                for (String other : used) {
+                    if (!other.equals(name)) {
+                        all.add(other);
+                    }
+                }
+            }
+        }
+
+        /** Is a variable part of a system of equations, possibly together with those of other partitions? */
+        private boolean dependsOnItself(String name) {
+            Set<String> visited = new HashSet<String>();
+            ArrayList<String> todo = new ArrayList<String>();
+            todo.add(name);
+            while (!todo.isEmpty()) {
+                Set<String> next = dependencies.get(todo.remove(todo.size() - 1));
+                if (next != null) {
+                    for (String other : next) {
+                        if (other.equals(name)) {
+                            return true;
+                        } else if (visited.add(other)) {
+                            todo.add(other);
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        /**
          * Generate the equations of a partition.
          *
          * An equation that gives the value of a variable directly becomes an equation in a when clause.
@@ -1983,16 +2057,10 @@ aspect ClockedPartitions {
          * they are matched to between the ticks.
          */
         private void generatePartition(Partition p) {
-            Map<String,FVariable> unknowns = new LinkedHashMap<String,FVariable>();
-            for (FVariable fv : p.variables) {
-                if (!fv.isClock()) {
-                    if (!fv.isInput()) {
-                        unknowns.put(fv.name(), fv);
-                        fv.makeContinuousVariableDiscrete();
-                        fv.unsetAttribute(FAttribute.STATE_SELECT);
-                        fv.setFixedAttribute(true);
-                    }
-                }
+            for (FVariable fv : p.unknowns.values()) {
+                fv.makeContinuousVariableDiscrete();
+                fv.unsetAttribute(FAttribute.STATE_SELECT);
+                fv.setFixedAttribute(true);
             }
 
             for (FAbstractEquation eqn : p.equations) {
@@ -2009,8 +2077,7 @@ aspect ClockedPartitions {
                 }
             }
 
-            Matching m = createMatching(p.equations, unknowns);
-            m.match();
+            Matching m = p.matching;
             if (!m.unmatchedVariables().isEmpty() || !m.unmatchedEquations().isEmpty()) {
                 ASTNode.CLOCKED_PARTITION_SINGULAR.invoke(p.location(), p.description(),
                         m.unmatchedVariables(), original(m.unmatchedEquations()));
@@ -2019,8 +2086,8 @@ aspect ClockedPartitions {
             }
             for (int i = 0; i < m.eqns.size(); i++) {
                 FEquation eqn = m.eqns.get(i);
-                FVariable fv  = unknowns.get(m.names.get(m.eqnMatch[i]));
-                FExp value    = m.explicit(i, m.eqnMatch[i]);
+                FVariable fv  = p.unknowns.get(m.names.get(m.eqnMatch[i]));
+                FExp value    = m.explicit(i, m.eqnMatch[i], !dependsOnItself(fv.name()));
                 if (value != null) {
                     FEquation e = new FEquation(fv.createAccessExp(), value);
                     e.setLocationNoTree(eqn);
@@ -2122,7 +2189,7 @@ aspect ClockedPartitions {
                         Integer var = index.get(name);
                         if (var != null && unknowns.get(name).isReal() && isRealEquation(eqn, unknowns)) {
                             implicit.add(var);
-                            if (LinearTerms.create(eqn, name, variables) != null) {
+                            if (LinearTerms.create(eqn, name, variables, false) != null) {
                                 direct.add(var);
                             }
                         }
@@ -2212,8 +2279,13 @@ aspect ClockedPartitions {
                 return false;
             }
 
-            /** The expression for the value of a variable, or null if the equation can't be solved for it. */
-            FExp explicit(int eqn, int var) {
+            /** 
+             * The expression for the value of a variable, or null if the equation can't be solved for it. 
+             *
+             * @param single  the variable is not in a system of equations, so if its factor is zero, then there 
+             *                is no solution. In a system the value can follow from the other equations.
+             */
+            FExp explicit(int eqn, int var, boolean single) {
                 for (int v : explicit[eqn]) {
                     if (v == var) {
                         FExp left = eqns.get(eqn).getLeft();
@@ -2221,20 +2293,8 @@ aspect ClockedPartitions {
                         return first ? eqns.get(eqn).getRight() : left;
                     }
                 }
-                LinearTerms terms = null;
-                if (contains(solvable[eqn], var)) {
-                    terms = LinearTerms.create(eqns.get(eqn), names.get(var), variables);
-                }
+                LinearTerms terms = LinearTerms.create(eqns.get(eqn), names.get(var), variables, single);
                 return terms == null ? null : terms.solution();
-            }
-
-            private static boolean contains(int[] vals, int val) {
-                for (int v : vals) {
-                    if (v == val) {
-                        return true;
-                    }
-                }
-                return false;
             }
 
             ArrayList<String> unmatchedVariables() {
@@ -2264,6 +2324,7 @@ aspect ClockedPartitions {
          */
         private static class LinearTerms {
             private final Map<String,FVariable> variables;
+            private final boolean parameters;
             private FExp active;
             private boolean negative;
             private final ArrayList<FExp> factors   = new ArrayList<FExp>();
@@ -2271,13 +2332,18 @@ aspect ClockedPartitions {
             private final ArrayList<FExp> sameSign  = new ArrayList<FExp>();
             private final ArrayList<FExp> otherSign = new ArrayList<FExp>();
 
-            private LinearTerms(Map<String,FVariable> variables) {
-                this.variables = variables;
+            private LinearTerms(Map<String,FVariable> variables, boolean parameters) {
+                this.variables  = variables;
+                this.parameters = parameters;
             }
 
-            /** Returns null if the equation does not have this form. */
-            static LinearTerms create(FEquation eqn, String name, Map<String,FVariable> variables) {
-                LinearTerms res = new LinearTerms(variables);
+            /** 
+             * Returns null if the equation does not have this form. 
+             *
+             * @param parameters  allow factors that can turn out to be zero when the model is simulated
+             */
+            static LinearTerms create(FEquation eqn, String name, Map<String,FVariable> variables, boolean parameters) {
+                LinearTerms res = new LinearTerms(variables, parameters);
                 for (FExp term : eqn.terms()) {
                     if (term.nbrUses(name) > 0) {
                         if (res.active != null) {
@@ -2300,7 +2366,7 @@ aspect ClockedPartitions {
             private boolean findFactors(FExp exp, String name, boolean inverted) {
                 if (exp.nbrUses(name) == 0) {
                     (inverted ? divisors : factors).add(exp);
-                    return isFactor(exp);
+                    return isFactor(exp, inverted || parameters);
                 } else if (isVariable(exp)) {
                     return !inverted;
                 } else if (exp instanceof FNegExp) {
@@ -2317,19 +2383,31 @@ aspect ClockedPartitions {
                 }
             }
 
-            /** Is this known not to change? Then it is no use to solve for the variable in another way when it is zero. */
-            private boolean isFactor(FExp exp) {
+            /** Is this a value that does not change, and that is known not to be zero unless parameters are allowed? */
+            private boolean isFactor(FExp exp, boolean parameters) {
                 if (exp instanceof FNegExp) {
-                    return isFactor(((FNegExp) exp).getFExp());
+                    return isFactor(((FNegExp) exp).getFExp(), parameters);
+                } else if (exp instanceof FNumericLitExp) {
+                    return exp.ceval().realValue() != 0;
+                } else if (!isVariable(exp)) {
+                    return false;
                 }
-                return exp instanceof FNumericLitExp || isVariable(exp) && isParameter(((FAccessExp) exp).getFAccess().name());
+                FVariable fv = variables.get(((FAccessExp) exp).getFAccess().name());
+                return fv != null && fv.variability().parameterOrLess() && (parameters || isKnownNonZero(fv));
             }
 
-            private boolean isParameter(String name) {
-                FVariable fv = variables.get(name);
-                return fv != null && fv.variability().parameterOrLess();
+            /** Parameters that are not evaluated by the compiler can be set to zero later. */
+            private static boolean isKnownNonZero(FVariable fv) {
+                if (!fv.variability().evalOrLess() && !fv.variability().structParameterVariability()) {
+                    return false;
+                }
+                try {
+                    CValue val = fv.ceval();
+                    return !val.isUnknown() && val.realValue() != 0;
+                } catch (ConstantEvaluationException e) {
+                    return false;
+                }
             }
-
             /** The value of the variable. This uses the nodes of the equation. */
             FExp solution() {
                 FExp res = sum(otherSign);

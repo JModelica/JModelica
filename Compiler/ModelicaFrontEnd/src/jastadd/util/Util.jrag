@@ -1602,6 +1602,7 @@ aspect MultiDeclMethods {
         public boolean isExternalObject();
         public boolean isOperatorRecord();
         public boolean isUnknown();
+        public boolean isBuiltInFunction();
         
         public InstClassDecl    asInstClassDecl();
         public InstNode         asInstNode();

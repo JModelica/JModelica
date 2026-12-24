@@ -936,6 +936,140 @@ end ClockedTests.Events.InitialEquation1;
 end InitialEquation1;
 
 
+model ParameterFactor1
+    parameter Real a = 0;
+    Real x(start=1);
+    Real y;
+    Real s;
+equation
+    s = sample(time, Clock(1, 10));
+    y = 0.5 * s - a * x;
+    x ^ 3 + y = 0.625 * s;
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Events_ParameterFactor1",
+        description="A parameter in a system of equations can be zero, so nothing is divided by it",
+        flatModel="
+fclass ClockedTests.Events.ParameterFactor1
+ parameter Real a = 0 /* 0 */;
+ discrete Real x(start = 1,fixed = true);
+ discrete Real y(fixed = true);
+ discrete Real s(fixed = true);
+ Real _clock_1_arg;
+ discrete Boolean _clock_2_tick;
+ initial parameter Real _clock_3_start_time(fixed = false);
+ discrete Integer _sampleItr_1;
+initial equation
+ _clock_3_start_time = time;
+ pre(_clock_2_tick) = false;
+ _sampleItr_1 = if time < _clock_3_start_time then 0 else ceil((time - _clock_3_start_time) / 0.1);
+ pre(x) = 1;
+ pre(y) = 0.0;
+ pre(s) = 0.0;
+equation
+ 0.0 = if _clock_2_tick and not pre(_clock_2_tick) then x ^ 3 + y - 0.625 * s else x - pre(x);
+ s = if _clock_2_tick and not pre(_clock_2_tick) then pre(_clock_1_arg) else pre(s);
+ y = if _clock_2_tick and not pre(_clock_2_tick) then 0.5 * s - a * x else pre(y);
+ _clock_1_arg = time;
+ _clock_2_tick = not initial() and time >= _clock_3_start_time + pre(_sampleItr_1) * 0.1;
+ _sampleItr_1 = if _clock_2_tick and not pre(_clock_2_tick) then pre(_sampleItr_1) + 1 else pre(_sampleItr_1);
+ assert(time < _clock_3_start_time + (pre(_sampleItr_1) + 1) * 0.1, \"Too long time steps relative to sample interval.\");
+end ClockedTests.Events.ParameterFactor1;
+")})));
+end ParameterFactor1;
+
+
+model ParameterFactor2
+    parameter Real a = 2;
+    constant Real c = 4;
+    Real x;
+    Real y;
+    Real z;
+equation
+    a * x = sample(time, Clock(1, 10));
+    c * y + z = x;
+    y - z ^ 3 = x;
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Events_ParameterFactor2",
+        description="The equation without a system can only be solved if the parameter is not zero",
+        flatModel="
+fclass ClockedTests.Events.ParameterFactor2
+ parameter Real a = 2 /* 2 */;
+ constant Real c = 4;
+ discrete Real x(fixed = true);
+ discrete Real y(fixed = true);
+ discrete Real z(fixed = true);
+ Real _clock_1_arg;
+ discrete Boolean _clock_2_tick;
+ initial parameter Real _clock_3_start_time(fixed = false);
+ discrete Integer _sampleItr_1;
+initial equation
+ _clock_3_start_time = time;
+ pre(_clock_2_tick) = false;
+ _sampleItr_1 = if time < _clock_3_start_time then 0 else ceil((time - _clock_3_start_time) / 0.1);
+ pre(x) = 0.0;
+ pre(y) = 0.0;
+ pre(z) = 0.0;
+equation
+ 0.0 = if _clock_2_tick and not pre(_clock_2_tick) then y - z ^ 3 - x else z - pre(z);
+ x = if _clock_2_tick and not pre(_clock_2_tick) then pre(_clock_1_arg) / a else pre(x);
+ y = if _clock_2_tick and not pre(_clock_2_tick) then (x - z) / 4.0 else pre(y);
+ _clock_1_arg = time;
+ _clock_2_tick = not initial() and time >= _clock_3_start_time + pre(_sampleItr_1) * 0.1;
+ _sampleItr_1 = if _clock_2_tick and not pre(_clock_2_tick) then pre(_sampleItr_1) + 1 else pre(_sampleItr_1);
+ assert(time < _clock_3_start_time + (pre(_sampleItr_1) + 1) * 0.1, \"Too long time steps relative to sample interval.\");
+end ClockedTests.Events.ParameterFactor2;
+")})));
+end ParameterFactor2;
+
+
+model ParameterFactor3
+    parameter Real a = 0;
+    Real x;
+    Real y;
+    Real s;
+equation
+    s = sample(time, Clock(1, 10));
+    a * x + noClock(y) = s;
+    y = noClock(x);
+
+annotation(__JModelica(UnitTesting(tests={
+    TransformCanonicalTestCase(
+        name="Events_ParameterFactor3",
+        description="A system of equations in two partitions",
+        flatModel="
+fclass ClockedTests.Events.ParameterFactor3
+ parameter Real a = 0 /* 0 */;
+ discrete Real x(fixed = true);
+ discrete Real y(fixed = true);
+ discrete Real s(fixed = true);
+ Real _clock_1_arg;
+ discrete Boolean _clock_2_tick;
+ initial parameter Real _clock_3_start_time(fixed = false);
+ discrete Integer _sampleItr_1;
+initial equation
+ _clock_3_start_time = time;
+ pre(_clock_2_tick) = false;
+ _sampleItr_1 = if time < _clock_3_start_time then 0 else ceil((time - _clock_3_start_time) / 0.1);
+ pre(x) = 0.0;
+ pre(y) = 0.0;
+ pre(s) = 0.0;
+equation
+ 0.0 = if _clock_2_tick and not pre(_clock_2_tick) then a * x + y - s else x - pre(x);
+ s = if _clock_2_tick and not pre(_clock_2_tick) then pre(_clock_1_arg) else pre(s);
+ y = if _clock_2_tick and not pre(_clock_2_tick) then x else pre(y);
+ _clock_1_arg = time;
+ _clock_2_tick = not initial() and time >= _clock_3_start_time + pre(_sampleItr_1) * 0.1;
+ _sampleItr_1 = if _clock_2_tick and not pre(_clock_2_tick) then pre(_sampleItr_1) + 1 else pre(_sampleItr_1);
+ assert(time < _clock_3_start_time + (pre(_sampleItr_1) + 1) * 0.1, \"Too long time steps relative to sample interval.\");
+end ClockedTests.Events.ParameterFactor3;
+")})));
+end ParameterFactor3;
+
+
 end Events;
 
 package SolverMethods

@@ -252,6 +252,10 @@ if (${BUILD_MSL_EXTERNAL_LIBS})
 
     #Build ModelicaMatIO library
     add_library(ModelicaMatIO STATIC ${MSLCSOURCES}/ModelicaMatIO.c ${MSLCSOURCES}/snprintf.c)
+    if(NOT WIN32)
+        # macOS declares mkdtemp() there.
+        target_compile_definitions(ModelicaMatIO PRIVATE HAVE_UNISTD_H)
+    endif()
     if(NOT MSVC)
         set_target_properties(ModelicaMatIO PROPERTIES COMPILE_FLAGS "-Wall -g")
     endif()

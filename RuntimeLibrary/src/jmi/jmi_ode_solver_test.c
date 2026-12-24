@@ -449,8 +449,31 @@ static int failing_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_siz
     return t > 0 ? 1 : 0;
 }
 
-static jmi_ode_status_t solve_failing(jmi_ode_linear_solver_t linear_solver) {
-    jmi_int_t col_ptr[] = { 0, 1, 2 }, row_ind[] = { 0, 1 };
+/* The first state is at the largest value that is possible, and the second one at the smallest. */
+static int limited_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
+    rhs[0] = 1 - y[0];
+    rhs[1] = 1 - y[1];
+    rhs[2] = -100 * y[2];
+    return y[0] > 1 || y[1] < 1 ? 1 : 0;
+}
+
+static int prepare_limited(void* data, int n) {
+    return n;
+}
+
+static int limited_thread_rhs(void* data, int i, const jmi_real_t* y, jmi_real_t* rhs) {
+    jmi_ode_sizes_t sizes;
+    jmi_real_t states[3];
+    memcpy(states, y, sizeof(states));
+    memset(&sizes, 0, sizeof(sizes));
+    return limited_rhs(0, states, rhs, sizes, NULL);
+}
+
+/* No derivative depends on another state. The result may be NULL. */
+static jmi_ode_status_t solve_small(jmi_rhs_func_t rhs_func, int n, int with_sparsity, int with_threads,
+                                    jmi_ode_linear_solver_t linear_solver, double* result) {
+    jmi_int_t col_ptr[] = { 0, 1, 2, 3 }, row_ind[] = { 0, 1, 2 };
+    jmi_ode_parallel_t parallel;
     jmi_ode_sparsity_t sparsity;
     jmi_ode_sizes_t sizes;
     jmi_ode_callbacks_t ode_callbacks = jmi_ode_problem_default_callbacks();
@@ -460,24 +483,53 @@ static jmi_ode_status_t solve_failing(jmi_ode_linear_solver_t linear_solver) {
     jmi_ode_problem_t* ode_problem;
     jmi_ode_solver_t* ode_solver;
     jmi_ode_status_t ret;
+    int i;
 
-    sparsity.col_ptr = col_ptr;
+    sparsity.col_ptr = with_sparsity ? col_ptr : NULL;
     sparsity.row_ind = row_ind;
-    ode_callbacks.rhs_func = failing_rhs;
-    sizes.states = 2;
+    ode_callbacks.rhs_func = rhs_func;
+    sizes.states = n;
     sizes.event_indicators = 0;
     ode_problem = jmi_new_ode_problem(cb, NULL, ode_callbacks, sizes, log);
     ode_problem->sparsity = &sparsity;
-    ode_problem->states[0] = ode_problem->states[1] = 1.0;
-    ode_problem->nominals[0] = ode_problem->nominals[1] = 1.0;
+    memset(&parallel, 0, sizeof(parallel));
+    parallel.n_threads = 2;
+    parallel.n_variables = n;
+    parallel.prepare = prepare_limited;
+    parallel.rhs_func = limited_thread_rhs;
+    if (with_threads) ode_problem->parallel = &parallel;
+    for (i = 0; i < n; i++) ode_problem->states[i] = ode_problem->nominals[i] = 1.0;
     ode_options.cvode_options.linear_solver = linear_solver;
     ode_solver = jmi_new_ode_solver(ode_problem, ode_options);
     ret = jmi_ode_solver_solve(ode_solver, 1.0);
+    if (result != NULL) memcpy(result, ode_problem->states, n * sizeof(double));
     jmi_free_ode_solver(ode_solver);
     jmi_free_ode_problem(ode_problem);
     jmi_log_delete(log);
     jmi_free_default_callbacks(cb);
     return ret;
+}
+
+static jmi_ode_status_t solve_failing(jmi_ode_linear_solver_t linear_solver) {
+    return solve_small(failing_rhs, 2, 1, 0, linear_solver, NULL);
+}
+
+/* The Jacobian needs a change of the first state in one direction, and of the second state in the other. */
+static void test_limited_states(void) {
+    double dense[3], result[3];
+    int k, i;
+
+    assert_true(solve_small(limited_rhs, 3, 1, 0, JMI_ODE_LINEAR_SOLVER_DENSE, dense) == JMI_ODE_OK,
+                "CVODE's own solver failed at the limit of a state");
+    for (k = 0; k < 4; k++) {
+        /* All states are in one group if the structure is known, and else each is in its own. */
+        jmi_ode_linear_solver_t linear_solver = k < 2 ? JMI_ODE_LINEAR_SOLVER_SPARSE : JMI_ODE_LINEAR_SOLVER_AUTO;
+        assert_true(solve_small(limited_rhs, 3, k < 2, k % 2, linear_solver, result) == JMI_ODE_OK,
+                    "failed at the limit of a state");
+        for (i = 0; i < 3; i++) {
+            assert_true(ABS_MACRO(result[i] - dense[i]) < 1e-6, "expected another result at the limit of a state");
+        }
+    }
 }
 
 static void test_failing_rhs(void) {
@@ -494,6 +546,7 @@ int main(void) {
     test_sparse_jacobian(1);
     test_sparse_jacobian(0);
     test_failing_rhs();
+    test_limited_states();
     test_threads();
     test_parallel_jacobian(1, 1);
     test_parallel_jacobian(0, 1);

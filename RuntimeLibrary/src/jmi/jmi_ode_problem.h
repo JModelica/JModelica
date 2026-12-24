@@ -96,9 +96,6 @@ typedef struct {
 typedef struct {
     void* data;
     int n_threads;      /**< \brief How many to use, or 0 for as many as are useful. */
-    int n_variables;    /**< \brief The size of the model, as a measure of how long an evaluation takes. */
-    int has_iterations; /**< \brief If an evaluation solves equations by iteration that starts from the last evaluation,
-                                    so that the result depends, within a tolerance, on what the same thread did before. */
     /**
      * \brief Take over the time, the inputs and so on of the last evaluation with the function in ode_callbacks.
      *
@@ -111,6 +108,16 @@ typedef struct {
      * Any other return value than 0 means that the function in ode_callbacks has to do it.
      */
     int (*rhs_func)(void* data, int i, const jmi_real_t* states, jmi_real_t* derivatives);
+    /**
+     * \brief Remember what the last evaluation with the function in ode_callbacks left for the next one, such as where
+     *        iterations start. NULL if an evaluation does not depend on the ones before it.
+     *
+     * This comes before prepare. After it, each evaluation with rhs_func starts from what is remembered, and so does one
+     * with the function in ode_callbacks after a call of restore. Then the result is the same for each order and each
+     * number of threads. A return value other than 0 means that it is not possible now. Then do not call the others.
+     */
+    int (*save)(void* data);
+    void (*restore)(void* data);
 } jmi_ode_parallel_t;
 
 struct jmi_ode_problem_t {

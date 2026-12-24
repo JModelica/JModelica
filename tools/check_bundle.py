@@ -26,7 +26,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 MODELS = Path(__file__).resolve().parent / "bundle_tests" / "BundleTests.mo"
@@ -43,6 +43,8 @@ class Case:
     files: list[Path] = field(default_factory=lambda: [MODELS])
     parameters: dict[str, float] = field(default_factory=dict)
     tolerance: float | None = 1e-6
+    # With each of these parameters, the final values have to be the same to the last bit.
+    same_with: list[dict[str, float]] = field(default_factory=list)
 
     @property
     def label(self) -> str:
@@ -67,6 +69,13 @@ CASES = [
     Case("BundleTests.NonlinearStates", "cs", "2.0", 1.0, {"error": (0.0, 1e-4)}),
     Case("BundleTests.NonlinearStates", "cs", "2.0", 1.0, {"error": (0.0, 1e-4)}, parameters={"_cs_threads": 4}),
     Case("BundleTests.NonlinearStates", "cs", "1.0", 1.0, {"error": (0.0, 1e-4)}, parameters={"_cs_threads": 4}),
+    # A solution of the loop starts from the last evaluation here, which is another one in each thread.
+    Case("BundleTests.NonlinearStates", "cs", "2.0", 1.0, {"error": (0.0, 1e-4)},
+         parameters={"_nle_solver_use_last_integrator_step": 0},
+         same_with=[{"_cs_threads": 1}, {"_cs_threads": 2}, {"_cs_threads": 4}]),
+    # The expected values are from a simulation with _cs_rel_tol = 1e-12.
+    Case("BundleTests.Diodes", "cs", "2.0", 5e-3, {"u[1]": (3.124429, 1e-3), "u[4]": (4.644528, 1e-3)},
+         same_with=[{"_cs_threads": 1}, {"_cs_threads": 2}, {"_cs_threads": 4}]),
     # For the Jacobian, each x has to be made smaller, because the model fails if it is larger.
     Case("BundleTests.LimitedStates", "cs", "2.0", 1.0, {"x[1]": (1.0, 1e-6), "z": (1.0, 1e-5)}),
     Case("BundleTests.LimitedStates", "cs", "2.0", 1.0, {"x[1]": (1.0, 1e-6), "z": (1.0, 1e-5)},
@@ -192,6 +201,10 @@ def check(home: Path, case: Case) -> list[str]:
         fmu = compile_fmu(home, case, Path(tmp))
         problems = validate(fmu)
         values = simulate(fmu, case)
+        for parameters in case.same_with:
+            others = simulate(fmu, replace(case, parameters=case.parameters | parameters))
+            problems += [f"{name} = {others[name]!r} with {parameters}, and {values[name]!r} without"
+                         for name in values if others[name] != values[name]]
     for name, (expected, tolerance) in case.expected.items():
         # Written so that a NaN counts as a problem.
         if not abs(values[name] - expected) <= tolerance:

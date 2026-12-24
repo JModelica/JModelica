@@ -18,6 +18,7 @@
 */
 
 #include <stdlib.h>
+#include <string.h>
 #include <jmi_get_set.h>
 
 #define NOT_USED(x) ((void)x)
@@ -307,7 +308,8 @@ int jmi_set_continuous_states_impl(jmi_t* jmi, const jmi_real_t x[], size_t nx) 
     size_t i;
 
     for (i = 0; i < nx; i++){
-        if (x_cur[i] != x[i]){
+        /* Not !=, because 0 is equal to -0. Then the sign would be the one from an earlier evaluation. */
+        if (memcmp(&x_cur[i], &x[i], sizeof(jmi_real_t)) != 0){
             x_cur[i] = x[i];
 
             RECOMPUTE_VARIABLES_SET(jmi);

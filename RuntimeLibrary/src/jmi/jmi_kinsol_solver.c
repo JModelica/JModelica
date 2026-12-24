@@ -2437,6 +2437,7 @@ int jmi_kinsol_solver_new(jmi_kinsol_solver_t** solver_ptr, jmi_block_solver_t* 
     solver->saved_state->kin_f_scale = N_VNew_Serial(n, jmi_sundials_ctx);
     solver->saved_state->kin_y_scale = N_VNew_Serial(n, jmi_sundials_ctx);
     solver->saved_state->lapack_ipiv = (int *)calloc(n+2, sizeof(int));
+    solver->saved_state->sundials_pivots = (long int*)calloc(n+1, sizeof(long int));
     solver->saved_state->J_is_singular_flag = 0;
     solver->saved_state->force_new_J_flag = 0;
     solver->saved_state->force_rescaling = 0;
@@ -2509,6 +2510,7 @@ void jmi_kinsol_solver_delete(jmi_block_solver_t* block) {
     N_VDestroy_Serial(solver->saved_state->kin_f_scale);
     N_VDestroy_Serial(solver->saved_state->kin_y_scale);
     free(solver->saved_state->lapack_ipiv);
+    free(solver->saved_state->sundials_pivots);
     free(solver->saved_state);
 
     /*Deallocate Kinsol */
@@ -2886,6 +2888,7 @@ int jmi_kinsol_restore_state(jmi_block_solver_t* block) {
     memcpy(N_VGetArrayPointer(block->f_scale), N_VGetArrayPointer(solver->saved_state->kin_f_scale), block->n*sizeof(realtype));
     memcpy(N_VGetArrayPointer(solver->kin_y_scale), N_VGetArrayPointer(solver->saved_state->kin_y_scale), block->n*sizeof(realtype));
     memcpy(solver->lapack_ipiv, solver->saved_state->lapack_ipiv, (block->n+2)*sizeof(int)); 
+    memcpy(solver->sundials_permutationwork, solver->saved_state->sundials_pivots, (block->n+1)*sizeof(long int));
     
     if((block->callbacks->log_options.log_level >= 6)) {
         jmi_log_fmt(block->log, node, logInfo, "<mbset: %d> <nni: %d> < nnilset: %d>", solver->saved_state->mbset, nniters, &(((struct KINMemRec *)solver->kin_mem)->kin_nnilset));
@@ -2913,6 +2916,7 @@ void jmi_kinsol_copy_saved_state(jmi_block_solver_t* to, const jmi_block_solver_
     SUNDlsMat_DenseCopy(from_state->J, to_state->J);
     SUNDlsMat_DenseCopy(from_state->J_modified, to_state->J_modified);
     memcpy(to_state->lapack_ipiv, from_state->lapack_ipiv, (n + 2) * sizeof(int));
+    memcpy(to_state->sundials_pivots, from_state->sundials_pivots, (n + 1) * sizeof(long int));
     memcpy(NV_DATA_S(to_state->kin_y_scale), NV_DATA_S(from_state->kin_y_scale), n * sizeof(realtype));
     memcpy(NV_DATA_S(to_state->kin_f_scale), NV_DATA_S(from_state->kin_f_scale), n * sizeof(realtype));
     to_state->J_is_singular_flag = from_state->J_is_singular_flag;
@@ -2921,6 +2925,55 @@ void jmi_kinsol_copy_saved_state(jmi_block_solver_t* to, const jmi_block_solver_
     to_state->force_new_J_flag = from_state->force_new_J_flag;
     to_state->kin_scale_update_time = from_state->kin_scale_update_time;
     to_state->force_rescaling = from_state->force_rescaling;
+}
+
+void jmi_kinsol_copy_state(jmi_block_solver_t* to, const jmi_block_solver_t* from) {
+    jmi_kinsol_solver_t* to_solver = (jmi_kinsol_solver_t*)to->solver;
+    const jmi_kinsol_solver_t* from_solver = (const jmi_kinsol_solver_t*)from->solver;
+    struct KINMemRec* to_kin = (struct KINMemRec*)to_solver->kin_mem;
+    const struct KINMemRec* from_kin = (const struct KINMemRec*)from_solver->kin_mem;
+    int n = from->n;
+
+    /* The search in one dimension keeps nothing else than the values of the block. */
+    if (n == 1 && from->options->use_Brent_in_1d_flag) return;
+
+    /* The Jacobian, and what the step is computed with. */
+    SUNDlsMat_DenseCopy(from->J, to->J);
+    if (!from_solver->J_is_singular_flag) {
+        SUNDlsMat_DenseCopy(from_solver->J_LU, to_solver->J_LU);
+    } else if (from_solver->handling_of_singular_jacobian_flag == JMI_REGULARIZATION) {
+        SUNDlsMat_DenseCopy(from_solver->JTJ, to_solver->JTJ);
+    } else {
+        SUNDlsMat_DenseCopy(from_solver->J_sing, to_solver->J_sing);
+    }
+    memcpy(to_solver->lapack_ipiv, from_solver->lapack_ipiv, (n + 2) * sizeof(int));
+    memcpy(to_solver->sundials_permutationwork, from_solver->sundials_permutationwork, (n + 1) * sizeof(long int));
+    to_solver->J_is_singular_flag = from_solver->J_is_singular_flag;
+    to_solver->handling_of_singular_jacobian_flag = from_solver->handling_of_singular_jacobian_flag;
+    to_solver->force_new_J_flag = from_solver->force_new_J_flag;
+    to_solver->updated_jacobian_flag = from_solver->updated_jacobian_flag;
+    to_solver->equed = from_solver->equed;
+    memcpy(to_solver->rScale, from_solver->rScale, n * sizeof(realtype));
+    memcpy(to_solver->cScale, from_solver->cScale, n * sizeof(realtype));
+
+    memcpy(NV_DATA_S(to_solver->kin_y_scale), NV_DATA_S(from_solver->kin_y_scale), n * sizeof(realtype));
+    memcpy(NV_DATA_S(to_solver->last_residual), NV_DATA_S(from_solver->last_residual), n * sizeof(realtype));
+    if (from_solver->num_bounds > 0 && to_solver->num_bounds == from_solver->num_bounds) {
+        memcpy(to_solver->active_bounds, from_solver->active_bounds, n * sizeof(realtype));
+    }
+    to_solver->current_nni = from_solver->current_nni;
+    to_solver->iterationProgressFlag = from_solver->iterationProgressFlag;
+    to_solver->last_xnorm = from_solver->last_xnorm;
+    to_solver->last_fnorm = from_solver->last_fnorm;
+    to_solver->last_num_active_bounds = from_solver->last_num_active_bounds;
+    to_solver->max_step_ratio = from_solver->max_step_ratio;
+    to_solver->sJpnorm = from_solver->sJpnorm;
+    to_kin->kin_mxnewtstep = from_kin->kin_mxnewtstep;
+
+    /* When KINSOL needs a new Jacobian. It computes omega when it solves the block for the first time, and keeps it. */
+    to_kin->kin_omega = from_kin->kin_omega;
+    to_kin->kin_retry_nni = from_kin->kin_retry_nni;
+    to_kin->kin_update_fnorm_sub = from_kin->kin_update_fnorm_sub;
 }
 
 int jmi_kinsol_completed_integrator_step(jmi_block_solver_t* block) {
@@ -2970,6 +3023,7 @@ int jmi_kinsol_completed_integrator_step(jmi_block_solver_t* block) {
         memcpy(N_VGetArrayPointer(solver->saved_state->kin_f_scale),N_VGetArrayPointer(block->f_scale), block->n*sizeof(realtype));
         memcpy(N_VGetArrayPointer(solver->saved_state->kin_y_scale),N_VGetArrayPointer(solver->kin_y_scale), block->n*sizeof(realtype));
         memcpy(solver->saved_state->lapack_ipiv, solver->lapack_ipiv, (block->n+2)*sizeof(int)); 
+        memcpy(solver->saved_state->sundials_pivots, solver->sundials_permutationwork, (block->n+1)*sizeof(long int));
         
         if((block->callbacks->log_options.log_level >= 6)) {
             jmi_log_fmt(block->log, node, logInfo, "<mbset: %d> <nni: %d> < nnilset: %d>", solver->saved_state->mbset, nniters, &(((struct KINMemRec *)solver->kin_mem)->kin_nnilset));

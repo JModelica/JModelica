@@ -74,6 +74,20 @@ package BundleTests
     end for;
   end NonlinearStates;
 
+  model Diodes "Diodes that share a resistor. The solver needs a new Jacobian for the loop at some steps, but not at all"
+    constant Real pi = 3.14159265358979;
+    parameter Integer n = 4;
+    Real u[n](each start = 0, each fixed = true) "Of a capacitor of 1e-5 F, with 100 Ohm in parallel";
+    Real v[n](each start = 0) "Of the diode";
+    Real i[n];
+  equation
+    for k in 1:n loop
+      i[k] = 1e-14 * (exp(v[k] / 0.05) - 1) + 1e-5 * v[k];
+      10 * sin(2 * pi * 1000 * k * time) - u[k] = v[k] + i[k] + 10 * sum(i);
+      1e-5 * der(u[k]) = i[k] - u[k] / 100;
+    end for;
+  end Diodes;
+
   model DynamicStates "A pendulum in Cartesian coordinates. Its state has to change between x and y"
     parameter Real L = 1;
     parameter Real g = 9.81;

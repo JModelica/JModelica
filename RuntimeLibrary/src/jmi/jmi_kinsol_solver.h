@@ -60,6 +60,9 @@ int jmi_kinsol_restore_state(jmi_block_solver_t* block);
 /**< \brief Copy the state that jmi_kinsol_completed_integrator_step saved to the solver for a copy of the same block */
 void jmi_kinsol_copy_saved_state(jmi_block_solver_t* to, const jmi_block_solver_t* from);
 
+/**< \brief Copy what the solver keeps from one solution for the next one, see jmi_block_solver_copy_state */
+void jmi_kinsol_copy_state(jmi_block_solver_t* to, const jmi_block_solver_t* from);
+
 /**< \brief Convert Kinsol return flag to readable name */
 const char *jmi_kinsol_flag_to_name(int flag);
 
@@ -67,6 +70,7 @@ struct jmi_kinsol_solver_reset_t {
     DlsMat J;
     DlsMat J_modified;
     int * lapack_ipiv;
+    long int* sundials_pivots;
     N_Vector kin_y_scale;
     N_Vector kin_f_scale;
     int J_is_singular_flag;
@@ -119,7 +123,7 @@ struct jmi_kinsol_solver_t {
     int dgesdd_lwork;               /**< \brief Work vector for desdd */
     int* dgesdd_iwork;              /**< \brief Work vector for desdd */
 
-    long int* sundials_permutationwork;  /**< \briaf Work vector for sundials LU factorization */
+    long int* sundials_permutationwork;  /**< \brief The pivots if SUNDIALS does the LU factorization (an experimental mode). Needed as long as it. */
     
     realtype* dgelss_rwork;
     realtype* singular_values;

@@ -443,6 +443,8 @@ struct jmi_t {
     jmi_log_t* log;                      /**< \brief Struct containing the structured logger. */
 
     jmi_options_t options;               /**< \brief Runtime options */
+    int tolerance_defined;               /**< \brief Whether the host gave a tolerance for the experiment */
+    jmi_real_t relative_tolerance;       /**< \brief The tolerance that the host gave */
     jmi_real_t events_epsilon;           /**< \brief Value used to adjust the event indicator functions */
     jmi_real_t time_events_epsilon;      /**< \brief Value used to adjust the time event indicator functions */
     jmi_real_t tmp_events_epsilon;       /**< \brief Temporary holder for the event epsilon during initialization */

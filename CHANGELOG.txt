@@ -1,7 +1,9 @@
 Unreleased
 ----------
 *   [NEW] Co-Simulation FMUs use the structure of the model in CVode: the Jacobian takes one evaluation of the model for each group of independent states instead of one for each state, and large sparse systems get a sparse linear solver. The runtime option _cs_linear_solver turns it off.
-*   [FIXED] Runtime options that are set between fmi2SetupExperiment and fmi2EnterInitializationMode are no longer ignored.
+*   [NEW] The prefixes pure and impure of functions, and the operator pure(). Calls of impure functions are not evaluated by the compiler, and not merged with each other. pure and impure are keywords now.
+*   [NEW] Import clauses with a list of names, such as import A.B.{C, D}.
+*   [FIXED] Runtime options that are set between fmi2SetupExperiment and fmi2EnterInitializationMode are no longer ignored. That includes the tolerances for events and for nonlinear systems.
 *   [CHANGE] The archives and wheels for macOS are built on Linux, with zig and flang instead of Apple's compiler and gfortran.
 
 2.15.0 (December 2026): Portable bundles

@@ -1196,7 +1196,7 @@ aspect FlatTypeCheck {
   }
   
   public void FWhenEquation.typeCheck(ErrorCheckType checkType) {
-	  if (!getTest().type().isUnknown()) {
+	  if (!getTest().type().isUnknown() && !(getTest().type().isClock() && getTest().type().isScalar())) {
 		  if (!getTest().type().isBoolean() || getTest().type().ndims() > 1) 
 			  error("Test expression of when equation isn't Boolean scalar or vector expression");
 	  }

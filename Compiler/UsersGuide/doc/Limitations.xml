@@ -138,6 +138,13 @@
                   setting the <code>stateSelect</code> attribute manually.</para>
       </listitem>
 
+      <listitem xml:id="lim_30">
+            <para>In clocked partitions, the solver method <code>"External"</code> is replaced with
+                  <code>"ImplicitTrapezoid"</code>, with a warning. Index reduction there selects the states during
+                  compilation, not dynamically. Clocks are time and state events in the FMU, not clocks of the
+                  FMI standard. State machines are not supported.</para>
+      </listitem>
+
     </itemizedlist>
 
     <para>In the Optimica front-end the following constructs are not

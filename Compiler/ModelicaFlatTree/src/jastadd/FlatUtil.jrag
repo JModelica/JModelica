@@ -1830,7 +1830,7 @@ aspect FlatExpressions {
     inh boolean FAbstractEquation.inWhen();
     eq FClass.getChild().inWhen()                          = false;
     eq InstNode.getChild().inWhen()                        = false;
-    eq FIfWhenElseEquation.getFAbstractEquation().inWhen() = isWhen() || inWhen();
+    eq FIfWhenElseEquation.getFAbstractEquation().inWhen() = isWhen() && !isClockedWhen() || inWhen();
     
     inh boolean FStatement.inWhen();
     inh boolean FIfClause.inWhen();

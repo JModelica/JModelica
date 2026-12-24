@@ -1935,6 +1935,14 @@ aspect Scalarization {
         return new FReinit(getVar().scalarize(s), getFExp().scalarize(s));
     }
 
+    public FExp FClockedExp.scalarizeExp(final Scalarizer s) {
+        return mapArguments(new ClockedArgumentMapper() {
+            public FExp map(FExp arg) {
+                return arg.scalarize(s);
+            }
+        });
+    }
+
     public FDelayExp FDelayExp.scalarizeExp(Scalarizer s) {
         Opt max = hasMax() ? new Opt(getMax().scalarize(s)) : new Opt();
         return createNode(getFExp().scalarize(s), getDelay().scalarize(s), max);

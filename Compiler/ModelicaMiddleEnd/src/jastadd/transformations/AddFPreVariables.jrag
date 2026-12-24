@@ -85,6 +85,10 @@ aspect TransformCanonical {
 		return new FPreStringVariable(this);
 	}
 	
+	public FVariable FClockVariable.createPreVariable() {
+		throw new UnsupportedOperationException();
+	}
+	
 	public FVariable FRecordVariable.createPreVariable() {
 		throw new UnsupportedOperationException();
 	}

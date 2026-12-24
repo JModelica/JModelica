@@ -66,6 +66,26 @@ aspect IndexReduction {
     }
     
     /**
+     * Set while the class only contains the equations of a clocked partition.
+     */
+    private boolean FClass.reducingPartition = false;
+
+    /**
+     * Perform index reduction when the class only contains the equations of a clocked partition.
+     * 
+     * The states are selected once and for all, and alias variables are not eliminated.
+     */
+    public void FClass.reduceIndexOfPartition() {
+        reducingPartition = true;
+        try {
+            setFDerivativeVariables.perform();
+            reduceIndex();
+        } finally {
+            reducingPartition = false;
+        }
+    }
+
+    /**
      * Perform index reduction on model.
      * 
      * @return  the new graph
@@ -93,7 +113,7 @@ aspect IndexReduction {
                             + "Limit, compiler option 'diagnostics_limit', is set to %d and model size is %d. ",
                             myOptions().getIntegerOption("diagnostics_limit"), g.getEquations().size());
                 }
-                int dynamicStatesLimit = myOptions().getBooleanOption("dynamic_states") ?
+                int dynamicStatesLimit = myOptions().getBooleanOption("dynamic_states") && !reducingPartition ?
                         myOptions().getIntegerOption("dynamic_states_limit") :
                         0;
                 result = g.reduceIndex(new IndexReductionFunctionInliner(this),
@@ -139,7 +159,9 @@ aspect IndexReduction {
             }
         }
         
-        getAliasManager().stopCollectingDerivativeBindings();
+        if (!reducingPartition) {
+            getAliasManager().stopCollectingDerivativeBindings();
+        }
         
         Collection<FVariable> l = new ArrayList<FVariable>();
         
@@ -179,7 +201,9 @@ aspect IndexReduction {
         // trigger rewrites of FDerExp -> FDummyDerExp
         root().flushAllRecursiveClearFinal();
 
-        aliasElimination.apply();
+        if (!reducingPartition) {
+            aliasElimination.apply();
+        }
         // Add derivative variables
         setFDerivativeVariables.apply();
 

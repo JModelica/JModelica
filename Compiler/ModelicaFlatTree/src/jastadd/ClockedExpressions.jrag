@@ -1,0 +1,204 @@
+/*
+    Copyright (C) 2026 JModelica.org contributors
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, version 3 of the License.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+/**
+ * The predefined type Clock.
+ */
+aspect ClockType {
+
+    public static final FClockType FClockType.SCALAR = new FClockType(Size.SCALAR);
+
+    syn FPrimitiveType ASTNode.fClockScalarType() = FClockType.SCALAR;
+    syn FPrimitiveType ASTNode.fClockType(Size size) =
+        (size == Size.SCALAR) ? fClockScalarType() : new FClockType(size);
+
+    syn boolean FType.isClock() = false;
+    eq FArrayType.isClock()     = getFPrimitiveType().isClock();
+    eq FClockType.isClock()     = true;
+
+    syn boolean FAbstractVariable.isClock() = type().isClock();
+
+    eq FClockVariable.type()    = fClockType(size());
+
+    eq FClockType.name()            = "Clock";
+    eq FClockType.scalarType()      = FClockType.SCALAR;
+    eq FClockType.signatureString() = String.format("c%d", ndims());
+
+    eq FClockType.isType(FType type) = type.isClock();
+    eq FClockType.typeCompatible(CommonType type, boolean allowUnknown) =
+        type.asFType().isClock() && dimensionCompatible(type, allowUnknown);
+    eq FClockType.equivalentTo(CommonType type, boolean allowUnknown) =
+        type.asFType().isClock() && dimensionCompatible(type, allowUnknown);
+
+    @Override
+    public FVariable FClockType.createFVariable(VisibilityType vt, FAccess name,
+            TypePrefixVariability variability) {
+        return new FClockVariable(vt, variability.combineDown(Variability.DISCRETE), name);
+    }
+
+    /**
+     * Create a clock variable with only the required children.
+     */
+    public FClockVariable.FClockVariable(VisibilityType vt, TypePrefixVariability variability, FAccess name) {
+        this(vt, variability, TypePrefixInputOutput.NONE, new List(), (String) null, new Opt(), new Opt(), name);
+    }
+
+    public FClockVariable FClockVariable.createEmptyNode() { return new FClockVariable(); }
+
+}
+
+/**
+ * The synchronous operators, until they are replaced in ClockedPartitions.jrag.
+ */
+aspect ClockedExpressions {
+
+    /**
+     * Check if the clock constructor or operator was called with arguments that do not belong together.
+     */
+    private boolean FClockedExp.wrongArguments = false;
+    public void FClockedExp.setWrongArguments() { wrongArguments = true; }
+    public boolean FClockedExp.hasWrongArguments() { return wrongArguments; }
+
+    public abstract FClockedExp FClockedExp.createEmptyNode();
+    public FClockConstructor FClockConstructor.createEmptyNode() { return new FClockConstructor(); }
+    public FPreviousExp      FPreviousExp.createEmptyNode()      { return new FPreviousExp(); }
+    public FHoldExp          FHoldExp.createEmptyNode()          { return new FHoldExp(); }
+    public FNoClockExp       FNoClockExp.createEmptyNode()       { return new FNoClockExp(); }
+    public FClockedSampleExp FClockedSampleExp.createEmptyNode() { return new FClockedSampleExp(); }
+    public FSubSampleExp     FSubSampleExp.createEmptyNode()     { return new FSubSampleExp(); }
+    public FSuperSampleExp   FSuperSampleExp.createEmptyNode()   { return new FSuperSampleExp(); }
+    public FShiftSampleExp   FShiftSampleExp.createEmptyNode()   { return new FShiftSampleExp(); }
+    public FBackSampleExp    FBackSampleExp.createEmptyNode()    { return new FBackSampleExp(); }
+    public FIntervalExp      FIntervalExp.createEmptyNode()      { return new FIntervalExp(); }
+    public FFirstTickExp     FFirstTickExp.createEmptyNode()     { return new FFirstTickExp(); }
+
+    /**
+     * Function object for the operations that rebuild an expression from changed arguments.
+     */
+    public interface ClockedArgumentMapper {
+        public FExp map(FExp arg);
+    }
+
+    /**
+     * Create a node of the same class with each argument replaced.
+     */
+    public FClockedExp FClockedExp.mapArguments(ClockedArgumentMapper mapper) {
+        FClockedExp res = createEmptyNode();
+        copyArguments(res, mapper);
+        res.setLocation(this);
+        return res;
+    }
+
+    protected Opt<FExp> FClockedExp.mapOpt(boolean has, FExp arg, ClockedArgumentMapper mapper) {
+        return has ? new Opt<FExp>(mapper.map(arg)) : new Opt<FExp>();
+    }
+
+    protected abstract void FClockedExp.copyArguments(FClockedExp to, ClockedArgumentMapper mapper);
+
+    protected void FClockConstructor.copyArguments(FClockedExp to, ClockedArgumentMapper mapper) {
+        FClockConstructor res = (FClockConstructor) to;
+        res.setFirstOpt(mapOpt(hasFirst(), hasFirst() ? getFirst() : null, mapper));
+        res.setSecondOpt(mapOpt(hasSecond(), hasSecond() ? getSecond() : null, mapper));
+    }
+
+    protected void FClockedUnary.copyArguments(FClockedExp to, ClockedArgumentMapper mapper) {
+        ((FClockedUnary) to).setFExp(mapper.map(getFExp()));
+    }
+
+    protected void FClockedSampleExp.copyArguments(FClockedExp to, ClockedArgumentMapper mapper) {
+        super.copyArguments(to, mapper);
+        ((FClockedSampleExp) to).setClockOpt(mapOpt(hasClock(), hasClock() ? getClock() : null, mapper));
+    }
+
+    protected void FSubClockExp.copyArguments(FClockedExp to, ClockedArgumentMapper mapper) {
+        super.copyArguments(to, mapper);
+        FSubClockExp res = (FSubClockExp) to;
+        res.setFactorOpt(mapOpt(hasFactor(), hasFactor() ? getFactor() : null, mapper));
+        res.setResolutionOpt(mapOpt(hasResolution(), hasResolution() ? getResolution() : null, mapper));
+    }
+
+    protected void FTickExp.copyArguments(FClockedExp to, ClockedArgumentMapper mapper) {
+        ((FTickExp) to).setFExpOpt(mapOpt(hasFExp(), hasFExp() ? getFExp() : null, mapper));
+    }
+
+    /*
+     * Types. The operators work on each element of the first argument, the other arguments are scalar.
+     */
+
+    eq FClockConstructor.type() = fClockScalarType();
+    eq FClockedUnary.type()     = getFExp().type();
+    eq FIntervalExp.type()      = fRealScalarType();
+    eq FFirstTickExp.type()     = fBooleanScalarType();
+
+    eq FClockConstructor.ndims() = 0;
+    eq FClockedUnary.ndims()     = getFExp().ndims();
+    eq FTickExp.ndims()          = 0;
+
+    eq FClockConstructor.size() = Size.SCALAR;
+    eq FClockedUnary.size()     = getFExp().size();
+    eq FTickExp.size()          = Size.SCALAR;
+
+    eq FClockedUnary.getChild().vectorizedSize() = getFExp().size();
+
+    eq FClockedUnary.getArrayExp() {
+        ArrayExp arr = new ArrayExp(indices());
+        final Array inner = getFExp().getArray();
+        for (Index i : arr.indices()) {
+            final FExp element = inner.get(i);
+            arr.set(i, mapArguments(new ClockedArgumentMapper() {
+                public FExp map(FExp arg) {
+                    return arg == getFExp() ? element : arg.fullCopy();
+                }
+            }));
+        }
+        return arr;
+    }
+
+    /*
+     * The clocked variability is not known until the partitions are, so the most that can be said is 
+     * that the values of these expressions only change at events.
+     */
+    eq FClockedExp.expVariability() = Variability.DISCRETE;
+
+    eq FClockedExp.cevalCalc(VariableEvaluator evaluator) = CValue.UNKNOWN;
+
+    eq FClockConstructor.builtInName() = "Clock";
+    eq FPreviousExp.builtInName()      = "previous";
+    eq FHoldExp.builtInName()          = "hold";
+    eq FNoClockExp.builtInName()       = "noClock";
+    eq FClockedSampleExp.builtInName() = "sample";
+    eq FSubSampleExp.builtInName()     = "subSample";
+    eq FSuperSampleExp.builtInName()   = "superSample";
+    eq FShiftSampleExp.builtInName()   = "shiftSample";
+    eq FBackSampleExp.builtInName()    = "backSample";
+    eq FIntervalExp.builtInName()      = "interval";
+    eq FFirstTickExp.builtInName()     = "firstTick";
+
+    /**
+     * Is this a when equation with a clock?
+     */
+    syn boolean FAbstractEquation.isClockedWhen() = false;
+    eq FWhenEquation.isClockedWhen()              = getTest().type().isClock();
+
+    /**
+     * Is this node in a when equation with a clock?
+     */
+    inh boolean FAbstractEquation.inClockedWhen();
+    eq FClass.getChild().inClockedWhen()                          = false;
+    eq InstNode.getChild().inClockedWhen()                        = false;
+    eq FIfWhenElseEquation.getFAbstractEquation().inClockedWhen() = isClockedWhen() || inClockedWhen();
+
+}

@@ -52,11 +52,13 @@ aspect PredefinedTypes {
                                                integerTypeDef() + 
                                                booleanTypeDef() + 
                                                stringTypeDef()  + 
+                                               clockTypeDef()   + 
                                                externalTypeDef();
     syn String Program.realTypeDef()     = makeBaseTypeDef("Real",    realAttributeDefs());
     syn String Program.integerTypeDef()  = makeBaseTypeDef("Integer", integerAttributeDefs());
     syn String Program.booleanTypeDef()  = makeBaseTypeDef("Boolean", booleanAttributeDefs());
     syn String Program.stringTypeDef()   = makeBaseTypeDef("String",  stringAttributeDefs());
+    syn String Program.clockTypeDef()    = makeBaseTypeDef("Clock",   makeAttributeDef("value", "Clock", null));
     syn String Program.externalTypeDef() = "partial model ExternalObject\n" + 
                                            "end ExternalObject;\n";
 
@@ -208,6 +210,7 @@ aspect PredefinedTypes {
         primitives.add("Integer");
         primitives.add("Boolean");
         primitives.add("String");
+        primitives.add("Clock");
         
         for (SrcClassDecl cd : p.getUnstructuredEntity(0).getSrcClassDecls()) {
             if (primitives.contains(cd.name())) {
@@ -354,11 +357,69 @@ aspect PredefinedTypes {
             + "  input Real expr;\n"   // Type not used
             + "  output Real y;\n"     // Type not used
             + "end noEvent;\n"
+            // sample(start, interval), sample(u) and sample(u, clock)
             + "function sample\n"
-            + "  input Real start;\n"
-            + "  input Real interval;\n"
+            + "  input Real start = 0;\n"     // Type not used
+            + "  input Real interval = 0;\n"  // Type not used
+            + "  input Real u = 0;\n"         // Type not used
+            + "  input Real clock = 0;\n"     // Type not used
             + "  output Real y;\n"     // Type not used
             + "end sample;\n"
+            // The first two arguments take the positional ones, the rest have the names in the specification
+            + "function Clock\n"
+            + "  input Real first = 0;\n"           // Type not used
+            + "  input Real second = 0;\n"          // Type not used
+            + "  input Real intervalCounter = 0;\n" // Type not used
+            + "  input Real interval = 0;\n"        // Type not used
+            + "  input Real condition = 0;\n"       // Type not used
+            + "  input Real c = 0;\n"               // Type not used
+            + "  input Real resolution = 0;\n"      // Type not used
+            + "  input Real startInterval = 0;\n"   // Type not used
+            + "  input Real solverMethod = 0;\n"    // Type not used
+            + "  output Real y;\n"                  // Type not used
+            + "end Clock;\n"
+            + "function previous\n"
+            + "  input Real u;\n"      // Type not used
+            + "  output Real y;\n"     // Type not used
+            + "end previous;\n"
+            + "function hold\n"
+            + "  input Real u;\n"      // Type not used
+            + "  output Real y;\n"     // Type not used
+            + "end hold;\n"
+            + "function noClock\n"
+            + "  input Real u;\n"      // Type not used
+            + "  output Real y;\n"     // Type not used
+            + "end noClock;\n"
+            + "function subSample\n"
+            + "  input Real u;\n"      // Type not used
+            + "  input Integer factor = 0;\n"
+            + "  output Real y;\n"     // Type not used
+            + "end subSample;\n"
+            + "function superSample\n"
+            + "  input Real u;\n"      // Type not used
+            + "  input Integer factor = 0;\n"
+            + "  output Real y;\n"     // Type not used
+            + "end superSample;\n"
+            + "function shiftSample\n"
+            + "  input Real u;\n"      // Type not used
+            + "  input Integer shiftCounter;\n"
+            + "  input Integer resolution = 1;\n"
+            + "  output Real y;\n"     // Type not used
+            + "end shiftSample;\n"
+            + "function backSample\n"
+            + "  input Real u;\n"      // Type not used
+            + "  input Integer backCounter;\n"
+            + "  input Integer resolution = 1;\n"
+            + "  output Real y;\n"     // Type not used
+            + "end backSample;\n"
+            + "function interval\n"
+            + "  input Real u = 0;\n"  // Type not used
+            + "  output Real y;\n"
+            + "end interval;\n"
+            + "function firstTick\n"
+            + "  input Real u = 0;\n"  // Type not used
+            + "  output Boolean y;\n"
+            + "end firstTick;\n"
             + "function pre\n"
             + "  input Real x;\n"      // Type not used
             + "  output Real y;\n"     // Type not used
@@ -696,7 +757,7 @@ aspect PredefinedTypes {
             setSrcClauseList(new List<SrcClause>().add(new SrcDefaultElementList(subList)));
         } else {
             String name = getName().getID();
-            if (name.equals("Integer") || name.equals("String")) {
+            if (name.equals("Integer") || name.equals("String") || name.equals("Clock")) {
                 // Add character that isn't allowed in identifiers to prevent collision with user class or the primitive class
                 name = "!" + name;
                 getName().setID(name);
@@ -719,6 +780,7 @@ aspect PredefinedTypes {
         l.add(new SrcBuiltInClassDecl(new SrcIdDecl("IntegerType")));
         l.add(new SrcBuiltInClassDecl(new SrcIdDecl("BooleanType")));
         l.add(new SrcBuiltInClassDecl(new SrcIdDecl("StringType")));
+        l.add(new SrcBuiltInClassDecl(new SrcIdDecl("ClockType")));
         l.add(new SrcBuiltInClassDecl(new SrcIdDecl("EnumType")));
         return l;
     }

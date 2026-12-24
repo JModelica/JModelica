@@ -316,12 +316,6 @@ int jmi_block_solver_completed_integrator_step(jmi_block_solver_t * block_solver
     return 0;
 }
 
-int jmi_block_solver_has_saved_state(const jmi_block_solver_t* block_solver) {
-    return block_solver->options->start_from_last_integrator_step &&
-        (block_solver->solve == jmi_kinsol_solver_solve || block_solver->solve == jmi_brent_solver_solve ||
-         block_solver->solve == jmi_linear_solver_solve);
-}
-
 void jmi_block_solver_copy_saved_state(jmi_block_solver_t* to, const jmi_block_solver_t* from) {
     int n = from->n;
     memcpy(to->last_accepted_x, from->last_accepted_x, n * sizeof(jmi_real_t));
@@ -334,6 +328,28 @@ void jmi_block_solver_copy_saved_state(jmi_block_solver_t* to, const jmi_block_s
         jmi_kinsol_copy_saved_state(to, from);
     } else if (from->solve == jmi_brent_solver_solve) {
         ((jmi_brent_solver_t*)to->solver)->originalStart = ((const jmi_brent_solver_t*)from->solver)->originalStart;
+    }
+}
+
+int jmi_block_solver_can_copy_state(const jmi_block_solver_t* block_solver) {
+    return block_solver->solve == jmi_kinsol_solver_solve || block_solver->solve == jmi_linear_solver_solve;
+}
+
+void jmi_block_solver_copy_state(jmi_block_solver_t* to, const jmi_block_solver_t* from) {
+    int n = from->n;
+    if (n == 0) return;
+    memcpy(to->x, from->x, n * sizeof(jmi_real_t));
+    /* The search in one dimension reduces the range where the equation cannot be evaluated. */
+    memcpy(to->min, from->min, n * sizeof(jmi_real_t));
+    memcpy(to->max, from->max, n * sizeof(jmi_real_t));
+    memcpy(NV_DATA_S(to->f_scale), NV_DATA_S(from->f_scale), n * sizeof(realtype));
+    to->scale_update_time = from->scale_update_time;
+    to->using_max_min_scaling_flag = from->using_max_min_scaling_flag;
+    to->force_rescaling = from->force_rescaling;
+    if (from->solve == jmi_kinsol_solver_solve) {
+        jmi_kinsol_copy_state(to, from);
+    } else if (from->solve == jmi_linear_solver_solve) {
+        jmi_linear_copy_state(to, from);
     }
 }
 

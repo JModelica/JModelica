@@ -222,17 +222,32 @@ static jmi_callbacks_t* get_quiet_callbacks(void) {
     return cb;
 }
 
+/* Where the iterations of the model start: with the solution of the last evaluation in the same thread. The first one is
+ * for the thread that calls the solver. */
+static int has_memory;
+static double memory[N_CELLS + 1][N_CELLS];
+static double saved_memory[N_CELLS];
+
 static int n_rhs;
 static double last_time;     /* Of the last evaluation. That is not the time of the problem, which is the last step. */
 
 /* Heat conduction with a reaction. Fails for values that the solution does not have. */
-static int chain(jmi_real_t t, const jmi_real_t* y, jmi_real_t* rhs) {
+static int chain(jmi_real_t t, const jmi_real_t* y, jmi_real_t* rhs, double* w) {
     int i;
     for (i = 0; i < N_CELLS; i++) {
         double left = i > 0 ? y[i - 1] : 1 + sin(t);
         double right = i < N_CELLS - 1 ? y[i + 1] : 0;
         if (y[i] < -1) return 1;
         rhs[i] = 2000 * (left - 2 * y[i] + right) - y[i] * y[i] * y[i];
+        if (has_memory) {
+            /* Solve w + w^3 = y, not very accurately. */
+            double residual = w[i] + w[i] * w[i] * w[i] - y[i];
+            while (ABS_MACRO(residual) > 1e-7) {
+                w[i] -= residual / (1 + 3 * w[i] * w[i]);
+                residual = w[i] + w[i] * w[i] * w[i] - y[i];
+            }
+            rhs[i] -= w[i];
+        }
     }
     return 0;
 }
@@ -251,7 +266,7 @@ static int arrow(jmi_real_t t, const jmi_real_t* y, jmi_real_t* rhs) {
 static int chain_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
     n_rhs++;
     last_time = t;
-    return chain(t, y, rhs);
+    return chain(t, y, rhs, memory[0]);
 }
 
 static int arrow_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
@@ -266,6 +281,7 @@ typedef struct {
     int is_chain;
     int refuses;                /* If nothing can be evaluated in threads. */
     int fails;                  /* If some evaluations fail. */
+    int saves;                  /* If the evaluations for a Jacobian all start from the same memory. */
     int n_rhs[N_CELLS];         /* Of each thread. There are not more than groups of states. */
     double time;
 } threads_data_t;
@@ -277,13 +293,23 @@ static int prepare_threads(void* data, int n) {
     return d->refuses ? 0 : n;
 }
 
+static int save_memory(void* data) {
+    memcpy(saved_memory, memory[0], sizeof(saved_memory));
+    return 0;
+}
+
+static void restore_memory(void* data) {
+    memcpy(memory[0], saved_memory, sizeof(saved_memory));
+}
+
 static int thread_rhs(void* data, int i, const jmi_real_t* y, jmi_real_t* rhs) {
     threads_data_t* d = (threads_data_t*)data;
+    if (d->saves) memcpy(memory[i + 1], saved_memory, sizeof(saved_memory));
     if (d->n_rhs[i]++ % 3 == 1 && d->fails) {
         rhs[0] = 1e10;
         return 1;
     }
-    return d->is_chain ? chain(d->time, y, rhs) : arrow(d->time, y, rhs);
+    return d->is_chain ? chain(d->time, y, rhs, memory[i + 1]) : arrow(d->time, y, rhs);
 }
 
 /* What the next problem uses. */
@@ -335,10 +361,14 @@ static void solve_sparse_problem(int is_chain, int with_sparsity, jmi_ode_linear
     threads_data.is_chain = is_chain;
     parallel.data = &threads_data;
     parallel.n_threads = n_threads;
-    parallel.n_variables = N_CELLS;
     parallel.prepare = prepare_threads;
     parallel.rhs_func = thread_rhs;
-    if (n_threads != 1) ode_problem->parallel = &parallel;
+    if (threads_data.saves) {
+        parallel.save = save_memory;
+        parallel.restore = restore_memory;
+    }
+    memset(memory, 0, sizeof(memory));
+    if (n_threads != 1 || has_memory) ode_problem->parallel = &parallel;
     ode_problem->time = 0.0;
     for (i = 0; i < N_CELLS; i++) {
         ode_problem->states[i] = is_chain ? 0.0 : 1.0 + i;
@@ -442,6 +472,37 @@ static void test_parallel_jacobian(int is_chain, int with_sparsity) {
     n_threads = 1;
 }
 
+/* The solution must not depend on the number of threads either if an evaluation depends on the one before it. */
+static void test_model_with_memory(void) {
+    static const int numbers[] = { 2, 3, MAX_THREADS, 0, 3 };
+    double serial[N_CELLS], result[N_CELLS];
+    int with_sparsity, k;
+
+    has_memory = 1;
+    for (with_sparsity = 0; with_sparsity <= 1; with_sparsity++) {
+        threads_data.saves = 1;
+        n_threads = 1;
+        solve_sparse_problem(1, with_sparsity, JMI_ODE_LINEAR_SOLVER_AUTO, serial);
+        for (k = 0; k < 5; k++) {
+            n_threads = numbers[k];
+            threads_data.fails = k == 4;
+            solve_sparse_problem(1, with_sparsity, JMI_ODE_LINEAR_SOLVER_AUTO, result);
+            assert_true(memcmp(serial, result, sizeof(result)) == 0, "the solution depends on the number of threads");
+        }
+        threads_data.fails = 0;
+
+        /* Otherwise this does not test anything. */
+        threads_data.saves = 0;
+        n_threads = 1;
+        solve_sparse_problem(1, with_sparsity, JMI_ODE_LINEAR_SOLVER_AUTO, serial);
+        n_threads = 3;
+        solve_sparse_problem(1, with_sparsity, JMI_ODE_LINEAR_SOLVER_AUTO, result);
+        assert_true(memcmp(serial, result, sizeof(result)) != 0, "the model does not depend on its memory");
+    }
+    has_memory = 0;
+    n_threads = 1;
+}
+
 /* Works at the start only, so that no step is short enough. */
 static int failing_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
     rhs[0] = -y[0];
@@ -494,7 +555,6 @@ static jmi_ode_status_t solve_small(jmi_rhs_func_t rhs_func, int n, int with_spa
     ode_problem->sparsity = &sparsity;
     memset(&parallel, 0, sizeof(parallel));
     parallel.n_threads = 2;
-    parallel.n_variables = n;
     parallel.prepare = prepare_limited;
     parallel.rhs_func = limited_thread_rhs;
     if (with_threads) ode_problem->parallel = &parallel;
@@ -551,6 +611,7 @@ int main(void) {
     test_parallel_jacobian(1, 1);
     test_parallel_jacobian(0, 1);
     test_parallel_jacobian(1, 0);
+    test_model_with_memory();
 
     return EXIT_SUCCESS;
 }

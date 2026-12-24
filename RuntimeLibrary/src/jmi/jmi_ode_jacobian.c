@@ -57,10 +57,6 @@ int jmi_ode_jacobian_attach(void* cvode_mem, jmi_ode_problem_t* problem,
  * 120 to 260 in a virtual machine with Linux, so the time with threads is always measured as well. */
 #define MIN_TIME_FOR_THREADS 50e-6
 
-/* The least that a thread should do for a model with has_iterations, as a number of evaluations times the
- * number of variables. An evaluation takes 50 ns or more for each variable. */
-#define MIN_WORK_OF_THREAD 1000
-
 /* Several threads have to be this much faster than one, and twice as many this much faster than half of them. */
 #define MIN_GAIN_ONE 1.25
 #define MIN_GAIN_TWICE 1.1
@@ -85,6 +81,7 @@ typedef struct {
     double* increment;  /* The perturbation of each state. */
     double* states;     /* Where the Jacobian is evaluated. */
     const double* derivatives;
+    int is_saved;       /* If each evaluation has to start from the state of the model that was saved. */
     int n_threads;      /* For the next Jacobian. 0 before the first one. */
     int is_measuring;   /* If the best number of threads still has to be found. */
     int is_repeated;
@@ -237,6 +234,7 @@ static void finish_columns(jacobian_t* J, int first, int last, int sign, double*
 static int evaluate_columns(CVodeMem cv_mem, jacobian_t* J, int first, int last, int sign, N_Vector y,
                             N_Vector work) {
     int ret;
+    if (J->is_saved) J->problem->parallel->restore(J->problem->parallel->data);
     perturb(J, first, last, sign, NV_DATA_S(y));
     ret = cv_mem->cv_f(cv_mem->cv_tn, y, work, cv_mem->cv_user_data);
     finish_columns(J, first, last, sign, NV_DATA_S(y), ret == 0 ? NV_DATA_S(work) : NULL);
@@ -258,9 +256,9 @@ static int evaluate_group(CVodeMem cv_mem, jacobian_t* J, int g, N_Vector y, N_V
     }
     return 0;
 }
-/* The part of the Jacobian that a thread does. It is always the same one, so that the result does not depend on how
- * the system schedules the threads, also if the evaluations are not exact. The calling thread does it as if it were the
- * only one, and has the last group, so that the model and its solvers are left in the same state as without threads. */
+
+/* The part of the Jacobian that a thread does. The calling thread uses the model itself, and the others copies of it.
+ * All evaluations start from the same state, so it does not matter for the result which thread does them. */
 static void evaluate_part(void* data, int thread) {
     jacobian_t* J = (jacobian_t*)data;
     const jmi_ode_parallel_t* parallel = J->problem->parallel;
@@ -287,7 +285,6 @@ static void evaluate_part(void* data, int thread) {
 /* Evaluate the Jacobian with J->n_threads threads. The groups that fail have to be done again. */
 static int evaluate_in_parallel(jacobian_t* J) {
     const jmi_ode_parallel_t* parallel = J->problem->parallel;
-    int g;
 
     if (J->threads == NULL) {
         J->threads = jmi_threads_new(J->n_threads);
@@ -298,12 +295,10 @@ static int evaluate_in_parallel(jacobian_t* J) {
     /* The system may have refused to create some. */
     if (jmi_threads_count(J->threads) < J->n_threads) J->n_threads = jmi_threads_count(J->threads);
     if (J->thread_work == NULL || J->group_failed == NULL || J->n_threads < 2) return -1;
+    /* The copies get the state that the model has now. */
+    if (J->is_saved) parallel->restore(parallel->data);
     if (parallel->prepare(parallel->data, J->n_threads - 1) != J->n_threads - 1) return -1;
     if (jmi_threads_run(J->threads, J->n_threads, evaluate_part, J) != 0) return -1;
-    for (g = J->first_group; g < J->n_groups; g++) {
-        /* The last one has to stay the last one. */
-        if (J->group_failed[g]) J->group_failed[J->n_groups - 1] = 1;
-    }
     return 0;
 }
 
@@ -316,13 +311,7 @@ static void init_threads(jacobian_t* J) {
     J->n_best = parallel->n_threads > 0 ? parallel->n_threads : jmi_threads_available();
     if (J->n_best > J->n_groups) J->n_best = J->n_groups;
     if (parallel->n_threads > 0 || J->n_best == 1) return;
-    if (parallel->has_iterations) {
-        /* Do not measure, because then the results could be different the next time. */
-        double limit = 1 + (double)(J->n_groups - 1) * parallel->n_variables / MIN_WORK_OF_THREAD;
-        if (J->n_best > limit) J->n_best = (int)limit;
-    } else {
-        J->is_measuring = 1;
-    }
+    J->is_measuring = 1;
 }
 
 /* Take the time of a Jacobian with J->n_threads threads into account, and choose the number for the next one. All of
@@ -351,25 +340,10 @@ static void measured(jacobian_t* J, double time) {
     }
 }
 
-static int evaluate_jacobian(CVodeMem cv_mem, jacobian_t* J, N_Vector y, N_Vector fy, N_Vector work) {
-    double* x = NV_DATA_S(y);
-    double* weight = NV_DATA_S(cv_mem->cv_ewt);
-    double root = sqrt(cv_mem->cv_uround);
-    double norm = N_VWrmsNorm(fy, cv_mem->cv_ewt);
-    double smallest = norm != 0 ?
-        MIN_INCREMENT_FACTOR * fabs(cv_mem->cv_h) * cv_mem->cv_uround * J->n * norm : 1.0;
-    int g, j, ret, in_parallel, is_first = J->n_threads == 0;
+/* Evaluate all groups. */
+static int evaluate_groups(CVodeMem cv_mem, jacobian_t* J, N_Vector y, N_Vector work, int can_use_threads) {
+    int g, ret, in_parallel, is_first = J->n_threads == 0;
     double start = 0;
-
-    memcpy(J->states, x, J->n * sizeof(double));
-    J->derivatives = NV_DATA_S(fy);
-    J->cv_mem = cv_mem;
-    J->y = y;
-    J->work = work;
-    for (j = 0; j < J->n; j++) {
-        double inc = root * fabs(x[j]);
-        J->increment[j] = inc < smallest / weight[j] ? smallest / weight[j] : inc;
-    }
 
     J->first_group = 0;
     if (is_first) {
@@ -391,7 +365,7 @@ static int evaluate_jacobian(CVodeMem cv_mem, jacobian_t* J, N_Vector y, N_Vecto
     }
 
     if (J->is_measuring) start = jmi_threads_clock();
-    in_parallel = J->n_threads > 1 && evaluate_in_parallel(J) == 0;
+    in_parallel = can_use_threads && J->n_threads > 1 && evaluate_in_parallel(J) == 0;
     for (g = J->first_group; g < J->n_groups; g++) {
         /* Also if it failed in another thread, for the messages, and to be sure. */
         if (in_parallel && !J->group_failed[g]) continue;
@@ -400,6 +374,37 @@ static int evaluate_jacobian(CVodeMem cv_mem, jacobian_t* J, N_Vector y, N_Vecto
     }
     if (J->is_measuring && !is_first) measured(J, jmi_threads_clock() - start);
     return 0;
+}
+
+static int evaluate_jacobian(CVodeMem cv_mem, jacobian_t* J, N_Vector y, N_Vector fy, N_Vector work) {
+    const jmi_ode_parallel_t* parallel = J->problem->parallel;
+    double* x = NV_DATA_S(y);
+    double* weight = NV_DATA_S(cv_mem->cv_ewt);
+    double root = sqrt(cv_mem->cv_uround);
+    double norm = N_VWrmsNorm(fy, cv_mem->cv_ewt);
+    double smallest = norm != 0 ?
+        MIN_INCREMENT_FACTOR * fabs(cv_mem->cv_h) * cv_mem->cv_uround * J->n * norm : 1.0;
+    int j, ret, can_use_threads = parallel != NULL;
+
+    memcpy(J->states, x, J->n * sizeof(double));
+    J->derivatives = NV_DATA_S(fy);
+    J->cv_mem = cv_mem;
+    J->y = y;
+    J->work = work;
+    for (j = 0; j < J->n; j++) {
+        double inc = root * fabs(x[j]);
+        J->increment[j] = inc < smallest / weight[j] ? smallest / weight[j] : inc;
+    }
+
+    J->is_saved = 0;
+    if (parallel != NULL && parallel->save != NULL) {
+        J->is_saved = parallel->save(parallel->data) == 0;
+        can_use_threads = J->is_saved;
+    }
+    ret = evaluate_groups(cv_mem, J, y, work, can_use_threads);
+    /* The next step starts from the same state too, and not from the last perturbation. */
+    if (J->is_saved) parallel->restore(parallel->data);
+    return ret;
 }
 
 static int jacobian_init(CVodeMem cv_mem) {

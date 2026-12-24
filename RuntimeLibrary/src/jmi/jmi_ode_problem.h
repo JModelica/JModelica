@@ -88,6 +88,31 @@ typedef struct {
     jmi_real_t next_time_event;
 } jmi_ode_event_info_t;
 
+/**
+ * \brief How to evaluate the right hand side in several threads at the same time.
+ *
+ * The thread that calls the solver keeps using the function in ode_callbacks. This is for the other ones.
+ */
+typedef struct {
+    void* data;
+    int n_threads;      /**< \brief How many to use, or 0 for as many as are useful. */
+    int n_variables;    /**< \brief The size of the model, as a measure of how long an evaluation takes. */
+    int has_iterations; /**< \brief If an evaluation solves equations by iteration that starts from the last evaluation,
+                                    so that the result depends, within a tolerance, on what the same thread did before. */
+    /**
+     * \brief Take over the time, the inputs and so on of the last evaluation with the function in ode_callbacks.
+     *
+     * @return n, or 0 if the evaluations have to be done one after the other now.
+     */
+    int (*prepare)(void* data, int n);
+    /**
+     * \brief Evaluate the right hand side in thread i, from 0 to n - 1.
+     *
+     * Any other return value than 0 means that the function in ode_callbacks has to do it.
+     */
+    int (*rhs_func)(void* data, int i, const jmi_real_t* states, jmi_real_t* derivatives);
+} jmi_ode_parallel_t;
+
 struct jmi_ode_problem_t {
     jmi_callbacks_t*      jmi_callbacks;        /**< \brief A pointer to the jmi_callbacks_t struct */
     void*                 problem_data;         /**< \brief Reference to opaque callback data. */
@@ -99,6 +124,7 @@ struct jmi_ode_problem_t {
     jmi_ode_event_info_t  event_info;
     jmi_ode_sizes_t       sizes;                /**< \brief The dimensions of the ODE problem. */
     const jmi_ode_sparsity_t* sparsity;         /**< \brief The structure of the Jacobian, or NULL if it is not known. */
+    const jmi_ode_parallel_t* parallel;         /**< \brief NULL if the right hand side cannot be evaluated in several threads. */
     jmi_real_t            time;                 /**< \brief The time, independent variable of the ODE. */
     jmi_real_t*           states;               /**< \brief The states of the ODE. */
     jmi_real_t*           nominals;             /**< \brief The nominals for the states. */

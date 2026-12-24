@@ -243,6 +243,19 @@ INTEGER cs_linear_solver runtime user 0 0 2
 2 - sparse."
 
 ********************************************************************************
+INTEGER cs_threads runtime user 0 0 1024
+
+"Specifies how many threads evaluate the Jacobian for the CVode solver in 
+Co-Simulation. 
+0 - as many as make it faster, up to the number of processors that the process 
+may use. The environment variables JMODELICA_NUM_THREADS and OMP_NUM_THREADS 
+can lower that limit. 
+1 - no other thread than the one that calls the FMU. 
+The results are the same. 
+Models with delays, external objects or external functions other than LAPACK 
+always use one."
+
+********************************************************************************
 REAL cs_rel_tol runtime user 1.0E-6 1e-14 1.0
 
 "Tolerance for the adaptive solvers in the Co-Simulation case."

@@ -24,6 +24,7 @@
 #include "fmi1_me.h"
 #include "jmi_ode_solver.h"
 #include "jmi_log.h"
+#include "jmi_copies.h"
 
 /* Forward declarations: */
 int fmi1_cs_completed_integrator_step(char* step_event, char* terminate, void* problem_data);
@@ -126,6 +127,7 @@ void fmi1_cs_free_slave_instance(fmiComponent c) {
     }
     
     jmi_free_ode_solver(fmi1_cs->ode_problem->ode_solver);
+    jmi_copies_detach(fmi1_cs->ode_problem);
     fmi1_me_free_model_instance(fmi1_cs->cs_data->fmix_me);
     
     /* Free the ODE problem.
@@ -305,6 +307,8 @@ fmiStatus fmi1_cs_initialize_slave(fmiComponent c, fmiReal tStart,
     options.cvode_options.linear_solver = fmi1_me->jmi.options.cs_linear_solver;
     options.experimental_mode       = fmi1_me->jmi.options.cs_experimental_mode;
     
+    jmi_copies_attach(ode_problem, &fmi1_me->jmi, fmi1_me->jmi.options.cs_threads);
+    
     /* Create solver */
     ode_problem->ode_solver = jmi_new_ode_solver(ode_problem, options);
     if (ode_problem->ode_solver == NULL){ return fmiError; }
@@ -335,6 +339,7 @@ fmiStatus fmi1_cs_reset_slave(fmiComponent c) {
     if (retval != fmiOK){ return fmiError; }
     
     jmi_free_ode_solver(ode_problem->ode_solver);
+    jmi_copies_detach(ode_problem);
     ode_problem->ode_solver = NULL;
     
     fmi1_me_free_model_instance(cs_data->fmix_me);

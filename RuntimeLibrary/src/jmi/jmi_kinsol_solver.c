@@ -2902,6 +2902,28 @@ int jmi_kinsol_restore_state(jmi_block_solver_t* block) {
     return flag;
 }
 
+void jmi_kinsol_copy_saved_state(jmi_block_solver_t* to, const jmi_block_solver_t* from) {
+    jmi_kinsol_solver_t* to_solver = (jmi_kinsol_solver_t*)to->solver;
+    const jmi_kinsol_solver_t* from_solver = (const jmi_kinsol_solver_t*)from->solver;
+    jmi_kinsol_solver_reset_t* to_state = to_solver->saved_state;
+    const jmi_kinsol_solver_reset_t* from_state = from_solver->saved_state;
+    int n = from->n;
+
+    to_solver->externalBrent.originalStart = from_solver->externalBrent.originalStart;
+    if (n == 1 && from->options->use_Brent_in_1d_flag) return;
+    SUNDlsMat_DenseCopy(from_state->J, to_state->J);
+    SUNDlsMat_DenseCopy(from_state->J_modified, to_state->J_modified);
+    memcpy(to_state->lapack_ipiv, from_state->lapack_ipiv, (n + 2) * sizeof(int));
+    memcpy(NV_DATA_S(to_state->kin_y_scale), NV_DATA_S(from_state->kin_y_scale), n * sizeof(realtype));
+    memcpy(NV_DATA_S(to_state->kin_f_scale), NV_DATA_S(from_state->kin_f_scale), n * sizeof(realtype));
+    to_state->J_is_singular_flag = from_state->J_is_singular_flag;
+    to_state->handling_of_singular_jacobian_flag = from_state->handling_of_singular_jacobian_flag;
+    to_state->mbset = from_state->mbset;
+    to_state->force_new_J_flag = from_state->force_new_J_flag;
+    to_state->kin_scale_update_time = from_state->kin_scale_update_time;
+    to_state->force_rescaling = from_state->force_rescaling;
+}
+
 int jmi_kinsol_completed_integrator_step(jmi_block_solver_t* block) {
     if(block->n == 1 && 
        block->options->use_Brent_in_1d_flag && 

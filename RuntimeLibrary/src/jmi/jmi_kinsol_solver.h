@@ -57,6 +57,9 @@ void jmi_kinsol_solver_delete(jmi_block_solver_t* block_solver);
 int jmi_kinsol_completed_integrator_step(jmi_block_solver_t* block_solver);
 int jmi_kinsol_restore_state(jmi_block_solver_t* block);
 
+/**< \brief Copy the state that jmi_kinsol_completed_integrator_step saved to the solver for a copy of the same block */
+void jmi_kinsol_copy_saved_state(jmi_block_solver_t* to, const jmi_block_solver_t* from);
+
 /**< \brief Convert Kinsol return flag to readable name */
 const char *jmi_kinsol_flag_to_name(int flag);
 

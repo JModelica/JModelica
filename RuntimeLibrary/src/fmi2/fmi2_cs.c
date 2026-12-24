@@ -20,6 +20,7 @@
 #include "stdio.h"
 #include "fmi2_me.h"
 #include "fmi2_cs.h"
+#include "jmi_copies.h"
 #include "fmi2FunctionTypes.h"
 
 /* Forward declarations: */
@@ -204,6 +205,7 @@ fmi2Status fmi2_cs_instantiate(fmi2Component c,
 void fmi2_cs_free_instance(fmi2Component c) {
     if (c) {
         jmi_free_ode_solver(((fmi2_cs_t *)c)->ode_problem->ode_solver);
+        jmi_copies_detach(((fmi2_cs_t *)c)->ode_problem);
         jmi_free_ode_problem(((fmi2_cs_t*)c)->ode_problem);
         jmi_free_cs_data(((fmi2_cs_t*)c)->cs_data);
         fmi2_me_free_instance(c);

@@ -209,6 +209,7 @@ void jmi_init_runtime_options(jmi_t *jmi, jmi_options_t* op) {
     op->cs_solver = JMI_ODE_CVODE;                /**< \brief Option for changing the internal CS solver. */
     op->cs_rel_tol = 1e-6;                        /**< \brief Default tolerance for the adaptive solvers in the CS case. */
     op->cs_linear_solver = JMI_ODE_LINEAR_SOLVER_AUTO; /**< \brief Option for the linear solver of the internal CVode solver. */
+    op->cs_threads = 0;                     /**< \brief Option for the number of threads that evaluate the Jacobian for the internal CVode solver. */
     op->cs_step_size = 1e-3;                      /**< \brief Default step-size for the non-adaptive solvers in the CS case. */   
     op->cs_experimental_mode = 0;
 

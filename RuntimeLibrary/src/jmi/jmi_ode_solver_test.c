@@ -29,6 +29,7 @@
 #include "jmi_ode_problem.h"
 #include "jmi_ode_solver.h"
 #include "jmi_sparse_lu.h"
+#include "jmi_threads.h"
 
 #define ABS_MACRO(X) ((X) > 0 ? (X): -(X))
 
@@ -222,11 +223,11 @@ static jmi_callbacks_t* get_quiet_callbacks(void) {
 }
 
 static int n_rhs;
+static double last_time;     /* Of the last evaluation. That is not the time of the problem, which is the last step. */
 
 /* Heat conduction with a reaction. Fails for values that the solution does not have. */
-static int chain_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
+static int chain(jmi_real_t t, const jmi_real_t* y, jmi_real_t* rhs) {
     int i;
-    n_rhs++;
     for (i = 0; i < N_CELLS; i++) {
         double left = i > 0 ? y[i - 1] : 1 + sin(t);
         double right = i < N_CELLS - 1 ? y[i + 1] : 0;
@@ -237,9 +238,8 @@ static int chain_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes
 }
 
 /* All states depend on the first one, so that the matrix fills up without a good order. */
-static int arrow_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
+static int arrow(jmi_real_t t, const jmi_real_t* y, jmi_real_t* rhs) {
     int i;
-    n_rhs++;
     rhs[0] = -y[0];
     for (i = 1; i < N_CELLS; i++) {
         rhs[0] += (y[i] - y[0]) / N_CELLS;
@@ -247,6 +247,48 @@ static int arrow_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes
     }
     return 0;
 }
+
+static int chain_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
+    n_rhs++;
+    last_time = t;
+    return chain(t, y, rhs);
+}
+
+static int arrow_rhs(jmi_real_t t, jmi_real_t* y, jmi_real_t* rhs, jmi_ode_sizes_t sizes, void* problem_data) {
+    n_rhs++;
+    last_time = t;
+    return arrow(t, y, rhs);
+}
+
+#define MAX_THREADS 7
+
+typedef struct {
+    int is_chain;
+    int refuses;                /* If nothing can be evaluated in threads. */
+    int fails;                  /* If some evaluations fail. */
+    int n_rhs[N_CELLS];         /* Of each thread. There are not more than groups of states. */
+    double time;
+} threads_data_t;
+
+static int prepare_threads(void* data, int n) {
+    threads_data_t* d = (threads_data_t*)data;
+    assert_true(n <= N_CELLS, "too many threads");
+    d->time = last_time;
+    return d->refuses ? 0 : n;
+}
+
+static int thread_rhs(void* data, int i, const jmi_real_t* y, jmi_real_t* rhs) {
+    threads_data_t* d = (threads_data_t*)data;
+    if (d->n_rhs[i]++ % 3 == 1 && d->fails) {
+        rhs[0] = 1e10;
+        return 1;
+    }
+    return d->is_chain ? chain(d->time, y, rhs) : arrow(d->time, y, rhs);
+}
+
+/* What the next problem uses. */
+static int n_threads = 1;
+static threads_data_t threads_data;
 
 static void add_element(int* n_elements, jmi_int_t* row_ind, int row) {
     if (row >= 0 && row < N_CELLS) row_ind[(*n_elements)++] = row;
@@ -260,6 +302,7 @@ static void solve_sparse_problem(int is_chain, int with_sparsity, jmi_ode_linear
     jmi_log_t* log = jmi_log_init(cb);
     jmi_int_t col_ptr[N_CELLS + 1], row_ind[3 * N_CELLS];
     jmi_ode_sparsity_t sparsity;
+    jmi_ode_parallel_t parallel;
     jmi_ode_problem_t* ode_problem;
     jmi_ode_solver_t* ode_solver;
     int i, step, n_elements = 0;
@@ -287,6 +330,15 @@ static void solve_sparse_problem(int is_chain, int with_sparsity, jmi_ode_linear
     sizes.event_indicators = 0;
     ode_problem = jmi_new_ode_problem(cb, NULL, ode_callbacks, sizes, log);
     ode_problem->sparsity = &sparsity;
+    memset(&parallel, 0, sizeof(parallel));
+    memset(threads_data.n_rhs, 0, sizeof(threads_data.n_rhs));
+    threads_data.is_chain = is_chain;
+    parallel.data = &threads_data;
+    parallel.n_threads = n_threads;
+    parallel.n_variables = N_CELLS;
+    parallel.prepare = prepare_threads;
+    parallel.rhs_func = thread_rhs;
+    if (n_threads != 1) ode_problem->parallel = &parallel;
     ode_problem->time = 0.0;
     for (i = 0; i < N_CELLS; i++) {
         ode_problem->states[i] = is_chain ? 0.0 : 1.0 + i;
@@ -328,6 +380,66 @@ static void test_sparse_jacobian(int is_chain) {
         }
         if (k == 2) assert_true(n_rhs == n_rhs_dense, "expected the dense solver for an unknown structure");
     }
+}
+
+/* ---------------------------------------- The threads ---------------------------------------- */
+
+static void count_job(void* data, int thread) {
+    ((int*)data)[thread]++;
+}
+
+static void test_threads(void) {
+    int counts[MAX_THREADS], n, i, k;
+
+    assert_true(jmi_threads_available() >= 1, "expected a processor");
+    for (n = 1; n <= MAX_THREADS; n++) {
+        jmi_threads_t* threads = jmi_threads_new(n);
+
+        assert_true(threads != NULL && jmi_threads_count(threads) == n, "failed to create the threads");
+        memset(counts, 0, sizeof(counts));
+        /* Fewer than there are, and all of them. */
+        for (k = 0; k < 1000; k++) {
+            assert_true(jmi_threads_run(threads, 1 + k % n, count_job, counts) == 0, "failed to run a job");
+        }
+        for (i = 0, k = 0; i < n; i++) {
+            int expected = 0;
+            for (k = 0; k < 1000; k++) expected += i < 1 + k % n;
+            assert_true(counts[i] == expected, "a thread did not run each job once");
+        }
+        jmi_threads_delete(threads);
+    }
+}
+
+/* The same steps and results, to the last bit, as with one thread. */
+static void test_parallel_jacobian(int is_chain, int with_sparsity) {
+    static const int numbers[] = { 2, 3, MAX_THREADS, 0 };
+    double serial[N_CELLS], result[N_CELLS];
+    int n_rhs_serial, k, i;
+    /* CVODE's own dense Jacobian does not use the same increments to the last bit, so compare with a
+     * parallel one that refuses to use the threads. */
+    n_threads = 2;
+    threads_data.refuses = 1;
+    solve_sparse_problem(is_chain, with_sparsity, JMI_ODE_LINEAR_SOLVER_AUTO, serial);
+    threads_data.refuses = 0;
+    n_rhs_serial = n_rhs;
+    for (k = 0; k < 8; k++) {
+        int n_in_threads = 0;
+        n_threads = numbers[k % 4];
+        threads_data.fails = k >= 4;
+        solve_sparse_problem(is_chain, with_sparsity, JMI_ODE_LINEAR_SOLVER_AUTO, result);
+        assert_true(memcmp(serial, result, sizeof(result)) == 0, "the solution with threads is not the same");
+        for (i = 0; i < N_CELLS; i++) n_in_threads += threads_data.n_rhs[i];
+        printf("%d evaluations, and %d in %d threads\n", n_rhs, n_in_threads, n_threads);
+        if (n_threads > 0) {
+            assert_true(n_in_threads > 0, "the threads did nothing");
+            assert_true(k % 4 == 0 || threads_data.n_rhs[1] > 0, "the third thread did nothing");
+            if (!threads_data.fails) {
+                assert_true(n_rhs + n_in_threads == n_rhs_serial, "expected the same number of evaluations");
+            }
+        }
+    }
+    threads_data.fails = 0;
+    n_threads = 1;
 }
 
 /* Works at the start only, so that no step is short enough. */
@@ -382,6 +494,10 @@ int main(void) {
     test_sparse_jacobian(1);
     test_sparse_jacobian(0);
     test_failing_rhs();
+    test_threads();
+    test_parallel_jacobian(1, 1);
+    test_parallel_jacobian(0, 1);
+    test_parallel_jacobian(1, 0);
 
     return EXIT_SUCCESS;
 }

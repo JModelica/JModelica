@@ -121,14 +121,17 @@ enable_language(Fortran)
 file(GLOB BLAS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/Blas/*.f")
 file(GLOB LAPACK_FILES "${CMAKE_CURRENT_SOURCE_DIR}/Lapack/*.f")
 list(FILTER BLAS_FILES EXCLUDE REGEX "/xerbla\\.f$")
-list(FILTER LAPACK_FILES EXCLUDE REGEX "/(xerbla|dlamch)\\.f$")
+# Nothing calls dlasq3 and dlasq4, and they keep data between calls. dlasq2 calls dlazq3, which does not.
+list(FILTER LAPACK_FILES EXCLUDE REGEX "/(xerbla|dlamch|dlasq[34])\\.f$")
 
 add_library(blas STATIC ${BLAS_FILES}
     "${CMAKE_CURRENT_SOURCE_DIR}/Lapack/lapack_support.c")
 add_library(lapack STATIC ${LAPACK_FILES})
+# Several threads use these at the same time. Without -frecursive, gfortran gives a local array that is larger than a
+# limit, which was 32768 bytes before version 10, a fixed place in memory, which all threads share. flang does not.
 foreach(target blas lapack)
     target_compile_options(${target} PRIVATE
-        $<$<COMPILE_LANG_AND_ID:Fortran,GNU>:-std=legacy;-w>)
+        $<$<COMPILE_LANG_AND_ID:Fortran,GNU>:-std=legacy;-w;-frecursive>)
 endforeach()
 target_link_libraries(lapack PUBLIC blas)
 

@@ -210,6 +210,20 @@ public class CGenerator extends GenericGenerator {
         }
     }
 
+    /**
+     * C: if several threads can evaluate the derivatives at the same time
+     */
+    public class DAETag_C_odeIsReentrant extends DAETag {
+
+        public DAETag_C_odeIsReentrant(AbstractGenerator myGenerator, FClass fclass) {
+            super("C_DAE_ode_is_reentrant", myGenerator, fclass);
+        }
+
+        public void generate(CodeStream str) {
+            str.print(fclass.odeIsReentrant() ? "TRUE" : "FALSE");
+        }
+    }
+
     
     /**
      * C: equation residuals

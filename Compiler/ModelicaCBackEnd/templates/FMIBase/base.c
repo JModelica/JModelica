@@ -160,6 +160,7 @@ int jmi_new(jmi_t** jmi, jmi_callbacks_t* jmi_callbacks) {
                   Homotopy_block, jmi_callbacks);
     (*jmi)->ode_sparsity.col_ptr = DAE_ode_col_ptr;
     (*jmi)->ode_sparsity.row_ind = DAE_ode_row_ind;
+    (*jmi)->ode_is_reentrant = $C_DAE_ode_is_reentrant$;
 
 $C_dynamic_state_add_call$
 

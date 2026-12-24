@@ -18,6 +18,7 @@
 */
 
 #include "jmi_linear_algebra.h"
+#include "jmi_dense_lu.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -128,22 +129,14 @@ jmi_int_t jmi_linear_algebra_idamax(jmi_real_t *x, jmi_int_t N) {
     /*return idamax_(&N, x, &i) - 1; */ /* Compensate for Fortran indexing */
 }
 
-/* Perform LU factorization using Lapack */
+/* Perform LU factorization */
 jmi_int_t jmi_linear_algebra_LU_factorize(jmi_real_t* A, jmi_int_t* pivots, jmi_int_t N) {
-    int info = 0;
-
-    dgetrf_(&N, &N, A, &N, pivots, &info);
-
-    return info;
+    return jmi_dense_lu_factorize(N, A, pivots);
 }
 
-/* Solve with an LU factorized matrix using Lapack */
+/* Solve with an LU factorized matrix */
 jmi_int_t jmi_linear_algebra_LU_solve(jmi_real_t* LU, jmi_int_t* pivots, jmi_real_t* x, jmi_int_t N) {
-    int info = 0, i = 1;
-    char trans = 'N'; /* No transposition */
-    
-    /* Back-solve and get solution in x */
-    dgetrs_(&trans, &N, &i, LU, &N, pivots, x, &N, &info);
+    jmi_dense_lu_solve(N, LU, pivots, x);
 
-    return info;
+    return 0;
 }

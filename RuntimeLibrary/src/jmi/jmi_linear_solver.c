@@ -20,6 +20,7 @@
 #include "string.h"
 
 #include "jmi_linear_solver.h"
+#include "jmi_dense_lu.h"
 #include "jmi_block_solver_impl.h"
 #include "jmi_log.h"
 #include <stdint.h>
@@ -265,7 +266,6 @@ int jmi_linear_solver_solve(jmi_block_solver_t * block){
     int i;
     jmi_log_node_t destnode={0};
 
-    char trans;
     jmi_linear_solver_t* solver = block->solver;
     iwork = solver->iwork;
     
@@ -346,11 +346,7 @@ int jmi_linear_solver_solve(jmi_block_solver_t * block){
 
     /*  If jacobian is reevaluated then factorize Jacobian. */
     if (solver->cached_jacobian != 1) {
-        /* Call 
-        *  DGETRF computes an LU factorization of a general M-by-N matrix A
-        *  using partial pivoting with row interchanges.
-        * */
-        dgetrf_(&n_x, &n_x, solver->factorization, &n_x, solver->ipiv, &info);
+        info = jmi_dense_lu_factorize(n_x, solver->factorization, solver->ipiv);
         if(info) {
             jmi_log_node(block->log, logWarning, "SingularJacobian", "Singular Jacobian detected for <block: %s> at <t: %f>", 
                          block->label, block->cur_time);
@@ -422,7 +418,6 @@ int jmi_linear_solver_solve(jmi_block_solver_t * block){
     }
  
     /* Do back-solve */
-    trans = 'N'; /* No transposition */
     i = 1; /* One rhs to solve for */
       
     if (solver->singular_jacobian == 1){
@@ -452,13 +447,7 @@ int jmi_linear_solver_solve(jmi_block_solver_t * block){
         }
         
     }else{
-        /*
-         * DGETRS solves a system of linear equations
-         *     A * X = B  or  A' * X = B
-         *  with a general N-by-N matrix A using the LU factorization computed
-         *  by DGETRF.
-         */
-        dgetrs_(&trans, &n_x, &i, solver->factorization, &n_x, solver->ipiv, solver->rhs, &n_x, &info);
+        jmi_dense_lu_solve(n_x, solver->factorization, solver->ipiv, solver->rhs);
         
         /* After solving a consistent system, allow for update of the active set */
         solver->update_active_set = 1;

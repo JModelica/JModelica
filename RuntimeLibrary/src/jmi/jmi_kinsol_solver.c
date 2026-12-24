@@ -34,6 +34,7 @@
 #include "jmi_block_solver.h"
 #include "jmi_block_log.h"
 #include "jmi_linear_algebra.h"
+#include "jmi_dense_lu.h"
 
 #include "jmi_brent_search.h"
 /* RCONST from SUNDIALS and defines a compatible type, usually double precision */
@@ -723,7 +724,7 @@ static void jmi_kinsol_log_jacobian_cond_nbr(jmi_block_solver_t *block) {
     int info, N = block->n;
     realtype tol = solver->kin_stol;
 
-    dgetrf_(&N, &N, block->J_scale->data, &N, solver->lapack_iwork, &info);
+    info = jmi_dense_lu_factorize(N, block->J_scale->data, solver->lapack_iwork);
     if(info > 0) {
         jmi_log_node(block->log, logWarning, "SingularJacobian",
             "Singular Jacobian detected when checking condition number in <block:%s>. Solver may fail to converge.", block->label);
@@ -1625,7 +1626,7 @@ static int jmi_LU_factorization(jmi_block_solver_t * block, DlsMat matrix) {
     int lin_alg_package = block->options->experimental_mode & jmi_block_solver_experimental_LU_through_sundials ? 1:0;
     
     if(lin_alg_package == 0) {
-        dgetrf_(  &N, &N, matrix->data, &N, solver->lapack_ipiv, &info);
+        info = jmi_dense_lu_factorize(N, matrix->data, solver->lapack_ipiv);
     } else if (lin_alg_package == 1) {
         /* Perform factorization to detect if there is a singular Jacobian */
         info = SUNDlsMat_DenseGETRF(matrix, solver->sundials_permutationwork);
@@ -1636,18 +1637,16 @@ static int jmi_LU_factorization(jmi_block_solver_t * block, DlsMat matrix) {
 /* Solve with an LU factorized matrix with different linear algebra packages */
 static int jmi_LU_solve(jmi_block_solver_t * block, DlsMat matrix, realtype* xd) {
     jmi_kinsol_solver_t* solver = block->solver;
-    int ret = 0, N = block->n;
+    int N = block->n;
     int lin_alg_package = block->options->experimental_mode & jmi_block_solver_experimental_LU_through_sundials ? 1:0;
     
     if(lin_alg_package == 1) {
         SUNDlsMat_DenseGETRS(matrix, solver->sundials_permutationwork, xd);
     } else if (lin_alg_package == 0){
         /* Back-solve and get solution in x */
-        char trans = 'N'; /* No transposition */
-        int i = 1;
-        dgetrs_(&trans, &N, &i, matrix->data, &N, solver->lapack_ipiv, xd, &N, &ret);
+        jmi_dense_lu_solve(N, matrix->data, solver->lapack_ipiv, xd);
     }
-    return ret;
+    return 0;
 }
 
 /* Call this function directly after jmi_update_f_scale */

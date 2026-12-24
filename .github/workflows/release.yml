@@ -77,6 +77,18 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
 
+  # The draft does not wait for this, because GitHub often has no Mac to give. It links to
+  # this run, where the job "macOS / Result" says what ran on one.
+  macos:
+    name: macOS
+    needs: bundles
+    uses: ./.github/workflows/macos.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      development: false
+
   publish:
     name: Publish
     needs: [version, bundles]
@@ -167,9 +179,12 @@ jobs:
             fmu = compile_fmu("MyModel", "MyModel.mo", target="cs")
             ```
 
-            Before publication, every bundle compiled a set of Modelica models
-            on its own platform. The FMUs were simulated with FMPy and the
-            results compared with known solutions.
+            Before publication, the bundles for Linux and Windows compiled a set of
+            Modelica models on their own platform. The FMUs were simulated with FMPy
+            and the results compared with known solutions. The bundles for macOS are
+            built on Linux, where the same models were compiled to FMUs for macOS but
+            not simulated. If they have passed the whole check on a Mac too, the job
+            "macOS / Result" of [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) says so.
 
             The wheels also have the parts of `pyjmi` that do not need Optimica:
             `pyjmi.log`, `pyjmi.optimization.dfo` and `pyjmi.ukf`. The last one

@@ -42,6 +42,7 @@ class Case:
     expected: dict[str, tuple[float, float]]
     files: list[Path] = field(default_factory=lambda: [MODELS])
     parameters: dict[str, float] = field(default_factory=dict)
+    tolerance: float | None = 1e-6
 
     @property
     def label(self) -> str:
@@ -64,6 +65,14 @@ CASES = [
     Case("BundleTests.DynamicStates", "cs", "2.0", 2.0, {"x": (0.765391, 1e-3), "y": (-0.643565, 1e-3)}),
     Case("BundleTests.Bounce", "cs", "2.0", 1.0,
          {"firstImpact": (math.sqrt(2 / 9.81), 1e-4)}),
+    # An event at h < 0 is at h = -0.1 with these tolerances for events. FMPy sets parameters
+    # after the tolerance of the experiment for FMI 2.0, and before it for FMI 1.0.
+    Case("BundleTests.Bounce", "cs", "2.0", 1.0, {"firstImpact": (math.sqrt(2.2 / 9.81), 1e-4)},
+         parameters={"_events_tol_factor": 1e5}),
+    Case("BundleTests.Bounce", "cs", "2.0", 1.0, {"firstImpact": (math.sqrt(2.2 / 9.81), 1e-4)},
+         parameters={"_events_default_tol": 0.1}, tolerance=None),
+    Case("BundleTests.Bounce", "cs", "1.0", 1.0, {"firstImpact": (math.sqrt(2.2 / 9.81), 1e-4)},
+         parameters={"_events_tol_factor": 1e5}),
     Case("BundleTests.Table", "me", "2.0", 1.5, {"y": (2.5, 1e-6)}),
     Case("BundleTests.Table4", "cs", "2.0", 1.5, {"y": (2.5, 1e-6), "last": (2.0, 1e-9)}),
     # The filter's DC gain is one half. By 60 s the step response has settled.
@@ -77,8 +86,12 @@ def compile_fmu(home: Path, case: Case, out: Path) -> Path:
     # The launcher has to find everything itself.
     env = {k: v for k, v in os.environ.items()
            if k not in ("JMODELICA_HOME", "MODELICAPATH", "SUNDIALS_HOME", "JAVA_HOME")}
+    return run_compiler([str(launcher)], env, case, out)
+
+
+def run_compiler(compiler: list[str], env: dict[str, str], case: Case, out: Path) -> Path:
     command = [
-        str(launcher),
+        *compiler,
         "-log=w",
         f"-target={case.target}",
         f"-version={case.fmi}",
@@ -144,7 +157,7 @@ def run_simulation(simulate_fmu, fmu: Path, case: Case):
         str(fmu),
         **options,
         stop_time=case.stop_time,
-        relative_tolerance=1e-6,
+        relative_tolerance=case.tolerance,
         fmi_type="ModelExchange" if case.target == "me" else "CoSimulation",
         output=list(case.expected),
         start_values=case.parameters,

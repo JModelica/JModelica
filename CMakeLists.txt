@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(JModelica VERSION 2.15 LANGUAGES C CXX)
+project(JModelica VERSION 2.16 LANGUAGES C CXX)
 
 # Set C/C++ standards
 set(CMAKE_C_STANDARD 11)

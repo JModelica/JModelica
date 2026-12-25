@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - name: Build
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           # A full JDK, not a JRE: jlink ships with the JDK only.
-          distribution: temurin
+          distribution: corretto
           java-version: '21'
 
       - uses: actions/setup-python@v7
@@ -189,7 +189,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # What we call it, and what Apple and Adoptium do.
+          # What we call it, and what Apple and Amazon do.
           - { arch: aarch64, apple: arm64,  jdk: aarch64 }
           - { arch: x86_64,  apple: x86_64, jdk: x64 }
     steps:
@@ -197,7 +197,7 @@ jobs:
 
       - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: '21'
 
       - uses: actions/setup-python@v7
@@ -233,14 +233,18 @@ jobs:
           cmake --install build
 
       - name: Get the JDK for macOS
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # The same version as the one that runs here, as jlink requires.
-          version=$(sed -n 's/^IMPLEMENTOR_VERSION="Temurin-\(.*\)"$/\1/p' "${JAVA_HOME}/release")
-          release="version/jdk-${version/+/%2B}/mac/${{ matrix.jdk }}/jdk/hotspot/normal/eclipse"
+          version=$(sed -n 's/^IMPLEMENTOR_VERSION="Corretto-\(.*\)"$/\1/p' "${JAVA_HOME}/release")
+          file="amazon-corretto-${version}-macosx-${{ matrix.jdk }}.tar.gz"
           mkdir jdk && cd jdk
-          curl -fsSL --retry 3 -o jdk.tar.gz "https://api.adoptium.net/v3/binary/${release}"
-          sum=$(curl -fsSL --retry 3 "https://api.adoptium.net/v3/checksum/${release}" | cut -d' ' -f1)
+          curl -fsSL --retry 3 -o jdk.tar.gz "https://corretto.aws/downloads/resources/${version}/${file}"
+          # The checksum is from the release notes on GitHub, not from the server of the file.
+          sum=$(gh release view "${version}" --repo corretto/corretto-21 --json body --jq .body \
+            | grep -F "[${file}]" | grep -oE '\b[0-9a-f]{64}\b')
           echo "${sum}  jdk.tar.gz" | sha256sum -c
           tar -xzf jdk.tar.gz --strip-components=1
 

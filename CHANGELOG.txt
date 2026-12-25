@@ -1,5 +1,5 @@
-Unreleased
-----------
+2.16.0 (December 2026): Clocks, and faster FMUs
+-----------------------------------------------
 *   [FIXED] The start value of a variable u that is assigned in a when-clause is no longer ignored when an initial equation uses u, such as pre(x) = u. The start value of x was used instead.
 *   [NEW] FMUs use the vector instructions of the processor (AVX2, AVX-512 or NEON) for dense linear systems, in the solvers for algebraic loops and in CVode. The processor is examined when the FMU runs, so an FMU still works on every processor of its architecture, and the results are the same on all of them. The environment variable JMODELICA_SIMD limits the instructions, with the value baseline or avx2.
 *   [NEW] Co-Simulation FMUs use the structure of the model in CVode: the Jacobian takes one evaluation of the model for each group of independent states instead of one for each state, and large sparse systems get a sparse linear solver. The runtime option _cs_linear_solver turns it off.
@@ -13,6 +13,7 @@ Unreleased
 *   [NEW] Import clauses with a list of names, such as import A.B.{C, D}.
 *   [FIXED] Runtime options that are set between fmi2SetupExperiment and fmi2EnterInitializationMode are no longer ignored. That includes the tolerances for events and for nonlinear systems.
 *   [CHANGE] The archives and wheels for macOS are built on Linux, with zig and flang instead of Apple's compiler and gfortran.
+*   [CHANGE] The Java runtime in the archives and wheels is Amazon Corretto 21 instead of Eclipse Temurin 21.
 *   [FIXED] An equation block that is only merged because of a pre() variable, for example in a when-equation, no longer iterates on variables that have an explicit equation. Such models could fail at the first event.
 
 2.15.0 (December 2026): Portable bundles

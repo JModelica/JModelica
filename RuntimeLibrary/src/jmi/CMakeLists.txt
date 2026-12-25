@@ -39,6 +39,8 @@ set(JMICommonSources
     # Math
     jmi_linear_algebra.h
     jmi_linear_algebra.c
+    jmi_dense_lu.h
+    jmi_dense_lu.c
     
     # Logging sources
     jmi_callbacks.h
@@ -166,6 +168,11 @@ set(ZLIB_SOURCES
 
 include_directories(module_include)
 
+if(MINGW AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    # GCC takes it for granted that the stack is aligned for AVX, which it is not on Windows.
+    set_source_files_properties(jmi_dense_lu.c PROPERTIES COMPILE_OPTIONS "-Wa,-muse-unaligned-vector-move")
+endif()
+
 if(WIN32)
     #Flag that is needed for compiling lib togheter with MINPACK, no dll is created.
     add_definitions(-DCMINPACK_NO_DLL)
@@ -214,6 +221,13 @@ if (${BUILD_ODE_SOLVER_LIB})
             target_link_libraries(jmi_lapack_test Threads::Threads)
         endif()
         add_test(NAME jmi_lapack_test COMMAND jmi_lapack_test)
+        
+        add_executable(jmi_dense_lu_test jmi_dense_lu_test.c)
+        target_link_libraries(jmi_dense_lu_test jmi_ode_solver ${JMI_SOLVER_LIBRARIES})
+        if(NOT WIN32)
+            target_link_libraries(jmi_dense_lu_test Threads::Threads)
+        endif()
+        add_test(NAME jmi_dense_lu_test COMMAND jmi_dense_lu_test)
     endif()
 endif()
 

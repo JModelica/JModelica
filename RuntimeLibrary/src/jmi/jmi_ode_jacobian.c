@@ -25,6 +25,7 @@
 #include <nvector/nvector_serial.h>
 #include "jmi_sundials_compat.h"
 #include "jmi_ode_jacobian.h"
+#include "jmi_dense_lu.h"
 #include "jmi_sparse_lu.h"
 #include "jmi_threads.h"
 #include "jmi_log.h"
@@ -40,7 +41,6 @@ int jmi_ode_jacobian_attach(void* cvode_mem, jmi_ode_problem_t* problem,
 #else
 
 #include <cvode/cvode_impl.h>
-#include <sundials/sundials_dense.h>
 #include <sundials/sundials_math.h>
 
 /* The same as in CVODE's dense solver: when to use a new Jacobian, and the perturbation. */
@@ -99,8 +99,8 @@ typedef struct {
     long int step_of_jacobian;
     long int n_jacobians;
     jmi_sparse_lu_t* lu;
-    DlsMat dense;       /* Used instead of lu if it is not NULL. */
-    long int* dense_pivots;
+    double* dense;      /* Used instead of lu if it is not NULL. */
+    int* dense_pivots;
 } jacobian_t;
 
 static void jacobian_delete(jacobian_t* J) {
@@ -118,8 +118,8 @@ static void jacobian_delete(jacobian_t* J) {
     free(J->thread_work);
     free(J->group_failed);
     jmi_sparse_lu_delete(J->lu);
-    if (J->dense != NULL) DestroyMat(J->dense);
-    if (J->dense_pivots != NULL) DestroyArray(J->dense_pivots);
+    free(J->dense);
+    free(J->dense_pivots);
     free(J);
 }
 
@@ -431,14 +431,13 @@ static int jacobian_setup(CVodeMem cv_mem, int convfail, N_Vector y, N_Vector fy
     }
 
     if (J->dense != NULL) {
-        SetToZero(J->dense);
+        memset(J->dense, 0, (size_t)J->n * J->n * sizeof(double));
         for (j = 0; j < J->n; j++) {
-            for (p = J->col_ptr[j]; p < J->col_ptr[j + 1]; p++) {
-                DENSE_ELEM(J->dense, J->row_ind[p], j) = -gamma * J->jacobian[p];
-            }
+            double* column = J->dense + (size_t)j * J->n;
+            for (p = J->col_ptr[j]; p < J->col_ptr[j + 1]; p++) column[J->row_ind[p]] = -gamma * J->jacobian[p];
+            column[j] += 1.0;
         }
-        AddIdentity(J->dense);
-        return DenseGETRF(J->dense, J->dense_pivots) > 0 ? 1 : 0;
+        return jmi_dense_lu_factorize(J->n, J->dense, J->dense_pivots) > 0 ? 1 : 0;
     }
     for (p = 0; p < J->col_ptr[J->n]; p++) J->matrix[p] = -gamma * J->jacobian[p];
     for (j = 0; j < J->n; j++) J->matrix[J->diagonal[j]] += 1.0;
@@ -449,7 +448,7 @@ static int jacobian_solve(CVodeMem cv_mem, N_Vector b, N_Vector weight, N_Vector
     jacobian_t* J = (jacobian_t*)cv_mem->cv_lmem;
 
     if (J->dense != NULL) {
-        DenseGETRS(J->dense, J->dense_pivots, NV_DATA_S(b));
+        jmi_dense_lu_solve(J->n, J->dense, J->dense_pivots, NV_DATA_S(b));
     } else {
         jmi_sparse_lu_solve(J->lu, NV_DATA_S(b));
     }
@@ -476,8 +475,9 @@ int jmi_ode_jacobian_attach(void* cvode_mem, jmi_ode_problem_t* problem,
     jacobian_t* J;
 
     if (linear_solver == JMI_ODE_LINEAR_SOLVER_DENSE || n == 0) return 0;
-    /* Without the structure, CVODE's own solver does the same as this, but with one thread. */
-    if (!is_known && (problem->parallel == NULL || n > MAX_DENSE_STATES)) return 0;
+    /* Without the structure, CVODE's own solver does the same as this, but with one thread, and it does not use
+     * the vector instructions of the processor. */
+    if (!is_known && n > MAX_DENSE_STATES) return 0;
     J = (jacobian_t*)calloc(1, sizeof(jacobian_t));
     if (J == NULL) return -1;
     J->n = n;
@@ -493,14 +493,10 @@ int jmi_ode_jacobian_attach(void* cvode_mem, jmi_ode_problem_t* problem,
 
     if (!is_known || (linear_solver != JMI_ODE_LINEAR_SOLVER_SPARSE &&
         SPARSE_OPERATION_COST * jmi_sparse_lu_operations(J->lu) > dense_operations)) {
-        if (J->n_groups == n && problem->parallel == NULL) {
-            jacobian_delete(J);
-            return 0;
-        }
         jmi_sparse_lu_delete(J->lu);
         J->lu = NULL;
-        J->dense = NewDenseMat(n, n);
-        J->dense_pivots = NewLintArray(n);
+        J->dense = (double*)calloc((size_t)n * n, sizeof(double));
+        J->dense_pivots = (int*)calloc(n, sizeof(int));
         if (J->dense == NULL || J->dense_pivots == NULL) goto failed;
     }
 

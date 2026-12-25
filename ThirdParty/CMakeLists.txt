@@ -131,7 +131,9 @@ add_library(lapack STATIC ${LAPACK_FILES})
 # limit, which was 32768 bytes before version 10, a fixed place in memory, which all threads share. flang does not.
 foreach(target blas lapack)
     target_compile_options(${target} PRIVATE
-        $<$<COMPILE_LANG_AND_ID:Fortran,GNU>:-std=legacy;-w;-frecursive>)
+        $<$<COMPILE_LANG_AND_ID:Fortran,GNU>:-std=legacy;-w;-frecursive>
+        # As in the runtime: without it, arm64 gets other results than x86_64. jmi_dense_lu.c relies on it.
+        $<$<COMPILE_LANG_AND_ID:Fortran,GNU,LLVMFlang>:-ffp-contract=off>)
 endforeach()
 target_link_libraries(lapack PUBLIC blas)
 

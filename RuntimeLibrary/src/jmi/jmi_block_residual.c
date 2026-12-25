@@ -27,6 +27,7 @@
 
 #include "jmi.h"
 #include "jmi_block_residual.h"
+#include "jmi_dense_lu.h"
 #include "jmi_log.h"
 #include "jmi_me.h"
 
@@ -849,7 +850,6 @@ int jmi_delete_block_residual(jmi_block_residual_t* b){
 
 int jmi_ode_unsolved_block_dir_der(jmi_t *jmi, jmi_block_residual_t *current_block){
     int i;
-    char trans;
     int INFO;
     int n_x;
     int ef = 0;
@@ -889,7 +889,7 @@ int jmi_ode_unsolved_block_dir_der(jmi_t *jmi, jmi_block_residual_t *current_blo
         jmi->dz_active_variables[0] = jmi->dz_active_variables_buf[jmi->dz_active_index];
         jmi->dz[0] = store_dz;
         /* Factorize Jacobian */
-        dgetrf_(&n_x, &n_x, current_block->fac, &n_x, current_block->ipiv, &INFO);
+        INFO = jmi_dense_lu_factorize(n_x, current_block->fac, current_block->ipiv);
         
         if (INFO) {
             jmi_log_node(jmi->log, logWarning, "SingularJacobian", "Singular Jacobian detected for <dir_block: %s> at <t: %f>", 
@@ -913,9 +913,7 @@ int jmi_ode_unsolved_block_dir_der(jmi_t *jmi, jmi_block_residual_t *current_blo
     i = 1; /* One rhs to solve for */
     if (current_block->singular_jacobian == 0) {
         /* Perform a back-solve */
-        trans = 'N'; /* No transposition */
-        
-        dgetrs_(&trans, &n_x, &i, current_block->fac, &n_x, current_block->ipiv, current_block->dv, &n_x, &INFO);
+        jmi_dense_lu_solve(n_x, current_block->fac, current_block->ipiv, current_block->dv);
     } else {
         double rcond = -1.0;
         int rank = 0;

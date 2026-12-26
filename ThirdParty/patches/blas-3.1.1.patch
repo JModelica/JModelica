@@ -1,0 +1,39 @@
+Changes to the BLAS of LAPACK 3.1.1, in JModelica.
+
+dtrmm.f, dtrsm.f: return at once when there is no row, as when there is no column.
+xerbla.f: does not stop. It is not compiled, lapack_support.c takes its place; the change is kept with
+the others.
+
+--- a/dtrmm.f
++++ b/dtrmm.f
+@@ -182,7 +182,7 @@
+ *
+ *     Quick return if possible.
+ *
+-      IF (N.EQ.0) RETURN
++      IF (M.EQ.0 .OR. N.EQ.0) RETURN
+ *
+ *     And when  alpha.eq.zero.
+ *
+--- a/dtrsm.f
++++ b/dtrsm.f
+@@ -185,7 +185,7 @@
+ *
+ *     Quick return if possible.
+ *
+-      IF (N.EQ.0) RETURN
++      IF (M.EQ.0 .OR. N.EQ.0) RETURN
+ *
+ *     And when  alpha.eq.zero.
+ *
+--- a/xerbla.f
++++ b/xerbla.f
+@@ -32,7 +32,7 @@
+ *
+       WRITE (*,FMT=9999) SRNAME,INFO
+ *
+-      STOP
++*      STOP *** TODO: Call error handling #4132
+ *
+  9999 FORMAT (' ** On entry to ',A6,' parameter number ',I2,' had ',
+      +       'an illegal value')

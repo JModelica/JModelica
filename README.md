@@ -93,8 +93,9 @@ python3 tools/check_bundle.py dist/staging/jmodelica-0-dev-*
 python3 tools/build_wheel.py dist/staging/jmodelica-0-dev-*
 ```
 
-CMake downloads SUNDIALS 2.7.0 into the build directory and applies the changes
-in `ThirdParty/patches`. It takes the archive from the folder
+CMake downloads SUNDIALS, CMinpack, BLAS and LAPACK, and the external C sources
+of the Modelica Standard Library into the build directory, and applies the
+changes in `ThirdParty/patches`. It takes each archive from the folder
 `JMODELICA_ARCHIVES`, else from
 [our mirror](https://github.com/JModelica/third-party-archives/releases), else
 from its authors, and checks its SHA-256 wherever it came from. To build without

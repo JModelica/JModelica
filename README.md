@@ -68,8 +68,9 @@ docker run --rm -v "$PWD:/work" ghcr.io/jmodelica/jmodelica \
 
 You need JDK 17 or later, CMake 3.15 or later, Python 3, and a C and a Fortran
 compiler. On Windows these are the MinGW-w64 compilers of
-[MSYS2](https://www.msys2.org) (UCRT64); Visual C++ is not supported. Everything
-else, such as SUNDIALS and LAPACK, is in this repository.
+[MSYS2](https://www.msys2.org) (UCRT64); Visual C++ is not supported. Gradle and
+CMake download what is not in this repository; see below for building without
+network.
 
 ```sh
 # The C runtime, installed to build/install
@@ -94,6 +95,14 @@ python3 tools/build_wheel.py dist/staging/jmodelica-0-dev-*
 
 On Windows, also give `package_portable.py` a MinGW-w64 to include, with
 `--mingw-dir`; see `.github/workflows/bundle.yml`.
+
+Gradle downloads itself, and the Java tools and libraries from Maven Central. To
+build the compiler without network, run the same Gradle command once with
+network and add `--offline` afterwards; Gradle keeps what it downloaded in
+`GRADLE_USER_HOME` (by default `.gradle` in your home directory).
+`Compiler/gradle/verification-metadata.xml` holds the SHA-256 of every download.
+After changing a dependency, write it anew with
+`./gradlew --write-verification-metadata sha256 build`.
 
 `./gradlew test` in `Compiler` runs the compiler's own tests, more than 4000, and
 `./gradlew optimicaTest` those of the Optimica compiler.

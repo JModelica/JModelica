@@ -92,6 +92,8 @@ install(DIRECTORY ThirdParty/MSL/Modelica ThirdParty/MSL/ModelicaServices
         DESTINATION ThirdParty/MSL)
 install(FILES ThirdParty/MSL/Complex.mo DESTINATION ThirdParty/MSL)
 install(FILES ThirdParty/ModelicaExternalC/LICENSE DESTINATION ThirdParty/ModelicaExternalC)
+# lib/beaver-rt.jar, from Maven Central, does not carry the licence it is under.
+install(FILES ThirdParty/Beaver/LICENSE DESTINATION ThirdParty/Beaver)
 
 # Custom target for Java compiler
 add_custom_target(compiler_build

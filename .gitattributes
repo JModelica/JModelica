@@ -31,7 +31,6 @@
 # A shell script or a Makefile with CRLF fails at the shebang or the recipe.
 *.sh            text eol=lf
 *.bash          text eol=lf
-configure.ac    text eol=lf
 Makefile*       text eol=lf
 *.mk            text eol=lf
 gradlew         text eol=lf

@@ -18,9 +18,12 @@ package org.jmodelica.test.optimica;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashSet;
@@ -90,6 +93,44 @@ public class ModelDescriptionTest {
             }
         }
         assertEquals("", errors.toString());
+    }
+
+    @Test
+    public void attributeExpressionsForSymbolicBounds() throws Exception {
+        Schema schema = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)
+                .newSchema(HOME.resolve("XML/jmodelicaModelDescription.xsd").toFile());
+        Path mop = folder.newFile("AttrExpTest.mop").toPath();
+        Files.write(mop, (
+                "optimization AttrExpTest(objective = x(finalTime), startTime = 0, finalTime = 1)\n" +
+                "  parameter Real p(free = true, initialGuess = 2);\n" +
+                "  Real x(max = 2*p, min = -p, start = 1, fixed = true);\n" +
+                "  input Real u;\n" +
+                "equation\n" +
+                "  der(x) = u;\n" +
+                "end AttrExpTest;\n"
+        ).getBytes(StandardCharsets.UTF_8));
+
+        OptionRegistry options = OptionRegistry.buildOptions();
+        options.setStringOption("MODELICAPATH", HOME.resolve("ThirdParty/MSL").toString());
+        OptimicaCompiler compiler = new OptimicaCompiler(options);
+        compiler.setDebugSrcIsHome(true);
+        File target = folder.newFolder("AttrExpTest");
+        compiler.compileFMUX("AttrExpTest", new String[] { mop.toString() }, target.getPath());
+        Document xml = parse(new File(target, "AttrExpTest.fmux"));
+        schema.newValidator().validate(new DOMSource(xml));
+        assertTrue(undeclaredVariables(xml).isEmpty());
+
+        NodeList attrs = xml.getElementsByTagName("Attribute");
+        Set<String> attrNames = new HashSet<String>();
+        for (int i = 0; i < attrs.getLength(); i++) {
+            Element attr = (Element) attrs.item(i);
+            attrNames.add(attr.getAttribute("name"));
+            if ("max".equals(attr.getAttribute("name"))) {
+                assertEquals(1, attr.getElementsByTagNameNS(EXP, "Mul").getLength());
+            }
+        }
+        assertTrue("expected max attribute expression", attrNames.contains("max"));
+        assertTrue("expected min attribute expression", attrNames.contains("min"));
     }
 
     private File compile(String file, String className) throws Exception {

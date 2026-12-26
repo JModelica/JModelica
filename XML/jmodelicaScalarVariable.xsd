@@ -171,6 +171,24 @@
 					</xs:restriction>
 				</xs:simpleType>
 			</xs:element>
+			<xs:element name="AttributeExpressions" minOccurs="0">
+				<xs:annotation>
+					<xs:documentation>Symbolic expressions for variable attributes such as min, max, nominal, start and initialGuess when they are not bare literals</xs:documentation>
+				</xs:annotation>
+				<xs:complexType>
+					<xs:sequence maxOccurs="unbounded">
+						<xs:element name="Attribute">
+							<xs:complexType>
+								<xs:complexContent>
+									<xs:extension base="exp:Exp">
+										<xs:attribute name="name" type="xs:normalizedString" use="required"/>
+									</xs:extension>
+								</xs:complexContent>
+							</xs:complexType>
+						</xs:element>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
 		</xs:sequence>
 		<xs:attribute name="name" type="xs:string" use="required">
 			<xs:annotation>

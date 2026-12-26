@@ -61,14 +61,14 @@ public class OptimicaXMLGenerator extends XMLGenerator {
         super.addRealAttributes(str, var);
         if(!var.myOptions().getBooleanOption("generate_fmi_me_xml")) {
             generateAttribute("free", var.isFreeParameter(), str);
-            double ig_val = 0;
             // If initialGuess attribute is not specified, use start attribute
             if (var.initialGuessAttributeSet()) {
-                ig_val = var.initialGuessAttribute();
-            } else {
-                ig_val = var.startAttribute();
+                if (!var.initialGuessAttributeCValue().isUnknown()) {
+                    generateAttribute("initialGuess", var.initialGuessAttribute(), str);
+                }
+            } else if (!var.startAttributeCValue().isUnknown()) {
+                generateAttribute("initialGuess", var.startAttribute(), str);
             }
-            generateAttribute("initialGuess", ig_val, str);
         }
     }
 
@@ -104,6 +104,11 @@ public class OptimicaXMLGenerator extends XMLGenerator {
         }
 	}
 	
+    @Override
+    protected String[] attributeExpressionNames() {
+        return new String[] { FAttribute.MIN, FAttribute.MAX, FAttribute.NOMINAL, FAttribute.START, FAttribute.INITIAL_GUESS };
+    }
+
 	@Override
 	protected void addLinearInfo(CodeStream genPrinter, FVariable variable) {
 		super.addLinearInfo(genPrinter, variable);

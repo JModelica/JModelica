@@ -11,20 +11,31 @@ interface Injected {
 }
 def execOps = objects.newInstance(Injected).execOps
 
+// The build tools and libraries come from Maven Central.
+// gradle/verification-metadata.xml holds the SHA-256 of every file Gradle takes
+// from there, and the build stops at one that does not match.
+repositories {
+    mavenCentral()
+}
+
 // Define configurations for build tools
 configurations {
-    jastadd
-    beaver
-    jflex
+    // Without what their POMs list besides: Ant, for Ant tasks not used here.
+    jastadd { transitive = false }
+    beaver { transitive = false }
+    jflex { transitive = false }
+    jastaddparser
 }
 
 dependencies {
-    implementation files('ModelicaFrontEnd/ThirdParty/Beaver/lib/beaver-rt.jar')
-    implementation files('../ThirdParty/Junit/junit-4.10.jar')
+    implementation 'net.sf.beaver:beaver-rt:0.9.11'
+    // This jar holds the Hamcrest classes it needs.
+    implementation('junit:junit:4.10') { transitive = false }
 
-    jastadd files('../ThirdParty/JastAdd/jastadd-2.3.4.jar')
-    beaver files('../ThirdParty/Beaver/beaver-0.9.6.1/lib/beaver.jar')
-    jflex files('../ThirdParty/JFlex/jflex-1.4.3/lib/JFlex.jar')
+    jastadd 'org.jastadd:jastadd:2.3.4'
+    jastaddparser 'org.jastadd:jastaddparser:1.1.0'
+    beaver 'net.sf.beaver:beaver-ant:0.9.11'
+    jflex 'de.jflex:jflex:1.4.3'
 }
 
 // Build with whatever JDK (17 or later) runs Gradle, and always emit Java 17
@@ -205,8 +216,8 @@ def parserTask = { String taskName, String language, String parserName, File tai
         // 3. Translate to .raw.beaver
         def rawBeaverFile = new File(parserDir, "${parserName}.raw.beaver")
         execOps.javaexec {
-            classpath = files('../ThirdParty/JastAdd/JastAddParser.jar', 'ModelicaFrontEnd/ThirdParty/Beaver/lib/beaver-rt.jar')
-            mainClass = 'Main'
+            classpath = configurations.jastaddparser
+            mainClass = 'org.jastadd.jastaddparser.Main'
             args = [parserFile.absolutePath, rawBeaverFile.absolutePath]
         }
 
@@ -324,7 +335,10 @@ task libs(type: Copy) {
     group = 'Build'
     description = 'Collects the compiler jar and its run-time dependencies in build/libs'
 
-    from files('ModelicaFrontEnd/ThirdParty/Beaver/lib/beaver-rt.jar')
+    from(configurations.runtimeClasspath) {
+        include 'beaver-rt-*.jar'
+        rename { 'beaver-rt.jar' }
+    }
     into layout.buildDirectory.dir('libs')
 }
 assemble.dependsOn libs

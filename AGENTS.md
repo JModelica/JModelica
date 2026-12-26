@@ -17,8 +17,8 @@ The system has four layers, and a change in one usually implies a change in anot
 
 | Layer | Path | Language | Built with |
 |---|---|---|---|
-| Compiler (Modelica → C) | `Compiler/` | Java + [JastAdd](https://jastadd.cs.lth.se/) aspects (`.jrag`, `.ast`, `.flex`, `.parser`) | Gradle (modern) / Ant (legacy) |
-| Runtime library | `RuntimeLibrary/` | C | CMake (modern) / Autotools (legacy) |
+| Compiler (Modelica → C) | `Compiler/` | Java + [JastAdd](https://jastadd.cs.lth.se/) aspects (`.jrag`, `.ast`, `.flex`, `.parser`) | Gradle |
+| Runtime library | `RuntimeLibrary/` | C | CMake |
 | Python interface | `Python/src/pymodelica`, `Python/src/pyjmi` | Python + Cython | setuptools |
 | Third-party solvers | `ThirdParty/`, `external/` | C, C++, Fortran | vendored |
 
@@ -28,9 +28,7 @@ layer drives compilation and simulation.
 
 ## 2. Branches — read this before starting any task
 
-All development happens on `master`: CMake, Gradle, Java 17/21 and Python 3. The
-legacy Autotools and Ant files are still in the tree. Do not try to "fix" them
-unless an issue explicitly asks for it.
+All development happens on `master`: CMake, Gradle, Java 17/21 and Python 3.
 
 Branches with unfinished work from before 2025 are kept as tags, under `archive/`.
 

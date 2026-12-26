@@ -23,7 +23,8 @@ FROM debian:bookworm-slim AS build
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# The solvers, BLAS and LAPACK are built from ThirdParty/. gfortran is for LAPACK,
+# The solvers, BLAS and LAPACK are built by ThirdParty/CMakeLists.txt, which
+# downloads SUNDIALS (ca-certificates is for that). gfortran is for LAPACK,
 # binutils for jlink's --strip-debug.
 RUN apt-get update && apt-get install --no-install-recommends -y \
         binutils \

@@ -20,7 +20,7 @@ The system has four layers, and a change in one usually implies a change in anot
 | Compiler (Modelica → C) | `Compiler/` | Java + [JastAdd](https://jastadd.cs.lth.se/) aspects (`.jrag`, `.ast`, `.flex`, `.parser`) | Gradle |
 | Runtime library | `RuntimeLibrary/` | C | CMake |
 | Python interface | `Python/src/pymodelica`, `Python/src/pyjmi` | Python + Cython | setuptools |
-| Third-party solvers | `ThirdParty/` | C, C++, Fortran | vendored |
+| Third-party solvers | `ThirdParty/` | C, C++, Fortran | CMake; SUNDIALS downloaded and patched, the others vendored |
 
 The compiler emits C code from a `.mo` model; the runtime library is linked
 against that generated C to produce an FMU (Functional Mock-up Unit); the Python

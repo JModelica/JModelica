@@ -61,7 +61,7 @@ typedef struct _DlsMat {
 
 #if !defined(SUNDIALS_VERSION_MAJOR) || SUNDIALS_VERSION_MAJOR < 6
 /*
- * Sundials 2.7, which is vendored in ThirdParty/Sundials and is what JModelica
+ * Sundials 2.7, which ThirdParty/CMakeLists.txt builds and is what JModelica
  * is built with by default. The runtime is written with the Sundials 6 names;
  * these map them back. There is no SUNContext before version 6, so the context
  * argument is dropped.

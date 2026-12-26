@@ -1,27 +1,39 @@
-# Builds the numerical libraries JModelica links into every FMU, from the
-# sources vendored in this directory, as static libraries.
+# Builds the numerical libraries JModelica links into every FMU, as static
+# libraries. Sundials is downloaded as its authors released it and patched
+# (Fetch.cmake); the sources of the others are in this directory.
 #
-# Why vendored rather than whatever the host's package manager has:
+# Why built here rather than taken from the host's package manager:
 #
 #   * The runtime reaches into KINSOL's private KINMemRec structure, so it is
 #     tied to one Sundials version. Distributions ship 6.x and 7.x, which
 #     changed or removed those internals.
-#   * sundials-2.7.0 here carries Modelon's fixes (KINSOL line-search
-#     termination, MAX_RECVR, the CVODE backward-difference fallback). No
-#     packaged Sundials has them, and the solver behaviour depends on them.
+#   * sundials-2.7.0 is built with Modelon's fixes (KINSOL line-search
+#     termination, MAX_RECVR, the CVODE backward-difference fallback), in
+#     patches/. No packaged Sundials has them, and the solver behaviour depends
+#     on them.
 #   * An FMU is a self-contained shared library. Linking these statically is
 #     what lets it run on a machine that has none of them installed.
 #
-# The legacy CMakeLists.txt files inside each library are left alone; they
+# The legacy CMakeLists.txt files inside the libraries are left alone; they
 # require CMake policies that CMake 4 no longer accepts.
 
 include(CheckLanguage)
+include("${CMAKE_CURRENT_SOURCE_DIR}/Fetch.cmake")
 
 set(JM_THIRDPARTY_PREFIX "ThirdParty")
 
 # --- Sundials 2.7.0 ----------------------------------------------------------
 
-set(SUNDIALS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/Sundials/sundials-2.7.0")
+jm_fetch(sundials
+    FILE sundials-2.7.0.tar.gz
+    SHA256 d39fcac7175d701398e4eb209f7e92a5b30a78358d4a0c0fcc23db23c11ba104
+    URL https://github.com/LLNL/sundials/releases/download/v2.7.0/sundials-2.7.0.tar.gz
+    PATCH_DIR sundials-2.7.0
+    PATCHES
+        "${CMAKE_CURRENT_SOURCE_DIR}/patches/sundials-2.7.0_src_cvode(s)_bdiff.patch"
+        "${CMAKE_CURRENT_SOURCE_DIR}/patches/sundials-2.7.0_src_kinsol_kinsol.c.patch"
+        "${CMAKE_CURRENT_SOURCE_DIR}/patches/sundials-2.7.0_src_kinsol_kinsol.c_KIN_REPTD_SYSFUNC_ERR.patch")
+set(SUNDIALS_SRC "${JM_sundials_DIR}/sundials-2.7.0")
 set(SUNDIALS_STAGE "${CMAKE_CURRENT_BINARY_DIR}/Sundials")
 
 # Values for sundials_config.in, which is the library's own template.

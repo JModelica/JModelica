@@ -20,7 +20,7 @@ The system has four layers, and a change in one usually implies a change in anot
 | Compiler (Modelica → C) | `Compiler/` | Java + [JastAdd](https://jastadd.cs.lth.se/) aspects (`.jrag`, `.ast`, `.flex`, `.parser`) | Gradle (modern) / Ant (legacy) |
 | Runtime library | `RuntimeLibrary/` | C | CMake (modern) / Autotools (legacy) |
 | Python interface | `Python/src/pymodelica`, `Python/src/pyjmi` | Python + Cython | setuptools |
-| Third-party solvers | `ThirdParty/`, `external/` | C, C++, Fortran | vendored |
+| Third-party solvers | `ThirdParty/` | C, C++, Fortran | vendored |
 
 The compiler emits C code from a `.mo` model; the runtime library is linked
 against that generated C to produce an FMU (Functional Mock-up Unit); the Python
@@ -78,11 +78,8 @@ A build without them is a valid build. Do not add them as hard requirements.
    `pyjmi.optimization.dfo` and `pyjmi.ukf`. The rest of `pyjmi` needs Optimica, and
    has not run on Python 3; the in-process compiler (`compiler_wrappers.py`,
    `compiler_interface.py`) is still Python 2 in parts (issue #24).
-   `Python/src/common` is an old copy of `pyfmi.common` that only the legacy build
-   uses; `pyjmi.common` is the installed PyFMI's.
-2. **Cython/NumPy 2.x.** `external/PyFMI` and `external/Assimulo` predate the
-   NumPy 2 C API.
-3. **Optimica** is not packaged. `./gradlew build` makes its compiler, as
+   `pyjmi.common` is the installed PyFMI's.
+2. **Optimica** is not packaged. `./gradlew build` makes its compiler, as
    `Compiler/build/optimica/OptimicaCompiler.jar`, and runs the tests in
    `Compiler/OptimicaFrontEnd/test`; `assemble` does not. Nothing uses that jar yet
    (issue #24).
@@ -119,8 +116,8 @@ This is the single most important rule in this file, and it has already cost
 this project one unmergeable 348,869-line pull request (#21). Nothing generated
 by a build belongs in a commit:
 
-- Cython output — `external/PyFMI/src/pyfmi/*.c`, `external/Assimulo/**/*.c`
-- Installed/staged trees — `external/FMILibrary/install/**`, `include/RuntimeLibrary/**`
+- Cython output — `*.pyx.c`, and any `.c` file next to the `.pyx` it came from
+- Installed/staged trees — `include/RuntimeLibrary/**`
 - Compiled output — `*.o`, `*.so`, `*.dll`, `*.dylib`, `*.a`, `*.class`, `*.jar`, `*.fmu`
 - Generated Java from JastAdd/JFlex/Beaver
 - `_revision.py` files, `build/`, `install/`, `dist/`, `*.egg-info/`

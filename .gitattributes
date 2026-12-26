@@ -36,6 +36,9 @@ Makefile*       text eol=lf
 gradlew         text eol=lf
 Dockerfile*     text eol=lf
 
+# Patches are kept byte for byte, spaces at the ends of lines included.
+*.patch         -text -whitespace
+
 # --- Binary: never touch, never diff ----------------------------------------
 *.png           binary
 *.jpg           binary

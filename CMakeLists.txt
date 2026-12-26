@@ -12,7 +12,7 @@ message(STATUS "JModelica Build Configuration")
 message(STATUS "========================================")
 
 option(JMODELICA_SYSTEM_SUNDIALS
-    "Use an installed Sundials 6 instead of the vendored 2.7.0 (unsupported: loses Modelon's solver fixes)" OFF)
+    "Use an installed Sundials 6 instead of the patched 2.7.0 (unsupported: loses Modelon's solver fixes)" OFF)
 
 enable_testing()
 
@@ -62,7 +62,7 @@ if(JMODELICA_SYSTEM_SUNDIALS)
     set(JMI_SOLVER_LIBRARIES ${SUNDIALS_CVODE_LIB} ${SUNDIALS_KINSOL_LIB}
         ${SUNDIALS_NVECSERIAL_LIB} cminpack lapack blas)
 else()
-    message(STATUS "Sundials: 2.7.0 (vendored)")
+    message(STATUS "Sundials: 2.7.0 (patched, built here)")
     set(SUNDIALS_HOME ${CMAKE_BINARY_DIR}/ThirdParty/Sundials)
     set(JMI_SOLVER_LIBRARIES sundials_cvode sundials_kinsol sundials_nvecserial
         cminpack lapack blas)

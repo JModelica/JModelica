@@ -93,6 +93,15 @@ python3 tools/check_bundle.py dist/staging/jmodelica-0-dev-*
 python3 tools/build_wheel.py dist/staging/jmodelica-0-dev-*
 ```
 
+CMake downloads SUNDIALS 2.7.0 into the build directory and applies the changes
+in `ThirdParty/patches`. It takes the archive from the folder
+`JMODELICA_ARCHIVES`, else from
+[our mirror](https://github.com/JModelica/third-party-archives/releases), else
+from its authors, and checks its SHA-256 wherever it came from. To build without
+network, download the files of the mirror's release into a folder, and configure
+with `-DJMODELICA_ARCHIVES=<folder>` or set the environment variable of that
+name.
+
 On Windows, also give `package_portable.py` a MinGW-w64 to include, with
 `--mingw-dir`; see `.github/workflows/bundle.yml`.
 

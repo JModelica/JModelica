@@ -1,6 +1,7 @@
 # Builds the numerical libraries JModelica links into every FMU, as static
-# libraries. Sundials is downloaded as its authors released it and patched
-# (Fetch.cmake); the sources of the others are in this directory.
+# libraries, from the releases of their authors, which are downloaded and, where
+# we changed something, patched (Fetch.cmake). Also downloads the external C
+# sources of the Modelica Standard Library, which RuntimeLibrary/ compiles.
 #
 # Why built here rather than taken from the host's package manager:
 #
@@ -99,7 +100,12 @@ install(FILES "${SUNDIALS_SRC}/LICENSE"
 
 # --- cminpack 1.3.2 ----------------------------------------------------------
 
-set(CMINPACK_SRC "${CMAKE_CURRENT_SOURCE_DIR}/Minpack/cminpack-1.3.2")
+jm_fetch(cminpack
+    FILE cminpack-1.3.2.tar.gz
+    SHA256 a0a7f9b2e97c4f6dc8fe39675aed8423b27c7e839ba6c1745bcc2acc09c97825
+    URL https://github.com/devernay/cminpack/releases/download/v1.3.2/cminpack-1.3.2.tar.gz)
+set(CMINPACK_SRC "${JM_cminpack_DIR}/cminpack-1.3.2")
+set(MINPACK_HOME "${CMINPACK_SRC}" PARENT_SCOPE)
 file(GLOB CMINPACK_FILES "${CMINPACK_SRC}/*.c")
 add_library(cminpack STATIC ${CMINPACK_FILES})
 target_compile_definitions(cminpack PUBLIC CMINPACK_NO_DLL)
@@ -124,17 +130,28 @@ install(FILES "${CMINPACK_SRC}/CopyrightMINPACK.txt"
 check_language(Fortran)
 if(NOT CMAKE_Fortran_COMPILER)
     message(FATAL_ERROR
-        "A Fortran compiler is needed to build the vendored BLAS and LAPACK. "
+        "A Fortran compiler is needed to build BLAS and LAPACK. "
         "Install gfortran (Debian/Ubuntu: gfortran; macOS: brew install gcc; "
         "MSYS2: mingw-w64-ucrt-x86_64-gcc-fortran).")
 endif()
 enable_language(Fortran)
 
-file(GLOB BLAS_FILES "${CMAKE_CURRENT_SOURCE_DIR}/Blas/*.f")
-file(GLOB LAPACK_FILES "${CMAKE_CURRENT_SOURCE_DIR}/Lapack/*.f")
-list(FILTER BLAS_FILES EXCLUDE REGEX "/xerbla\\.f$")
-# Nothing calls dlasq3 and dlasq4, and they keep data between calls. dlasq2 calls dlazq3, which does not.
-list(FILTER LAPACK_FILES EXCLUDE REGEX "/(xerbla|dlamch|dlasq[34])\\.f$")
+jm_fetch(lapack
+    FILE lapack-3.1.1.tgz
+    SHA256 e4c335b30b4394f9620d60818319ff12af2aea63827515e9f7e62b88dff7a02a
+    URL https://www.netlib.org/lapack/lapack-3.1.1.tgz
+    PATTERNS "lapack-3.1.1/BLAS/SRC/*" "lapack-3.1.1/SRC/*" "lapack-3.1.1/COPYING"
+    PATCH_DIR lapack-3.1.1/BLAS/SRC
+    PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/patches/blas-3.1.1.patch")
+
+# The routines that are used are listed in blas-files.txt and lapack-files.txt. Not among
+# them: xerbla and dlamch, which lapack_support.c replaces, and dlasq3 and dlasq4, which
+# nothing calls and which keep data between calls (dlasq2 calls dlazq3, which does not).
+file(STRINGS blas-files.txt BLAS_FILES)
+list(TRANSFORM BLAS_FILES PREPEND "${JM_lapack_DIR}/lapack-3.1.1/BLAS/SRC/")
+file(STRINGS lapack-files.txt LAPACK_FILES)
+list(TRANSFORM LAPACK_FILES PREPEND "${JM_lapack_DIR}/lapack-3.1.1/SRC/")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS blas-files.txt lapack-files.txt)
 
 add_library(blas STATIC ${BLAS_FILES}
     "${CMAKE_CURRENT_SOURCE_DIR}/Lapack/lapack_support.c")
@@ -150,8 +167,20 @@ endforeach()
 target_link_libraries(lapack PUBLIC blas)
 
 install(TARGETS blas lapack ARCHIVE DESTINATION "${RTLIB_LIB_DIR}")
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/Lapack/COPYING"
+install(FILES "${JM_lapack_DIR}/lapack-3.1.1/COPYING"
         DESTINATION "${JM_THIRDPARTY_PREFIX}/Lapack")
+
+# --- External C sources of the Modelica Standard Library 4.1.0 ----------------
+# Only fetched here; see ModelicaExternalC/README.md.
+
+jm_fetch(msl
+    FILE ModelicaStandardLibrary_v4.1.0.zip
+    SHA256 5409cfa17797c52d866dc9d2675badc1378b4bbf88066e60899a489cb1cb8a2d
+    URL https://github.com/modelica/ModelicaStandardLibrary/releases/download/v4.1.0/ModelicaStandardLibrary_v4.1.0.zip
+    PATTERNS "Modelica 4.1.0/Resources/C-Sources/*" "LICENSE")
+set(MSLCSOURCES "${JM_msl_DIR}/Modelica 4.1.0/Resources/C-Sources" PARENT_SCOPE)
+install(FILES "${JM_msl_DIR}/LICENSE"
+        DESTINATION "${JM_THIRDPARTY_PREFIX}/ModelicaExternalC")
 
 # None of this is code JModelica maintains, and warnings in it are not
 # actionable here.

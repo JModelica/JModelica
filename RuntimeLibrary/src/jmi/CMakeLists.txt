@@ -24,9 +24,9 @@ if(NOT TOP_SRC)
     set(TOP_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../../../)
     message(STATUS "TOP_SRC was not defined, using ${TOP_SRC}")
 endif()
-# Those of a newer Modelica Standard Library than the one in ThirdParty/MSL, which they also work
-# with. See ThirdParty/ModelicaExternalC/README.md.
-set(MSLCSOURCES ${TOP_SRC}/ThirdParty/ModelicaExternalC/C-Sources)
+# MSLCSOURCES is set by ThirdParty/CMakeLists.txt: the C sources of a newer Modelica Standard
+# Library than the one in ThirdParty/MSL, which they also work with. See
+# ThirdParty/ModelicaExternalC/README.md.
 message(STATUS MSLCSOURCES=${MSLCSOURCES})
 
 set(JMICommonSources

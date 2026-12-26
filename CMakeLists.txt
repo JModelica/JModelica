@@ -24,9 +24,9 @@ endif()
 # Set TOP_SRC for subprojects
 set(TOP_SRC ${CMAKE_SOURCE_DIR})
 set(RTLIB_LIB_DIR lib/RuntimeLibrary)
-set(MINPACK_HOME ${TOP_SRC}/ThirdParty/Minpack/cminpack-1.3.2)
 
-# BLAS, LAPACK, cminpack and Sundials
+# BLAS, LAPACK, cminpack, Sundials and the external C sources of the MSL. Sets MINPACK_HOME
+# and MSLCSOURCES.
 add_subdirectory(ThirdParty)
 
 if(JMODELICA_SYSTEM_SUNDIALS)
@@ -91,7 +91,6 @@ install(DIRECTORY XML/ DESTINATION XML FILES_MATCHING PATTERN "*.xsd" PATTERN "L
 install(DIRECTORY ThirdParty/MSL/Modelica ThirdParty/MSL/ModelicaServices
         DESTINATION ThirdParty/MSL)
 install(FILES ThirdParty/MSL/Complex.mo DESTINATION ThirdParty/MSL)
-install(FILES ThirdParty/ModelicaExternalC/LICENSE DESTINATION ThirdParty/ModelicaExternalC)
 
 # Custom target for Java compiler
 add_custom_target(compiler_build

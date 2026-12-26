@@ -161,17 +161,19 @@ function(jm_apply_patch patch dir)
     file(WRITE "${target}" "${content}")
 endfunction()
 
-# jm_fetch(NAME FILE <file> SHA256 <hash> URL <url> [PATCH_DIR <folder> PATCHES <patch>...])
+# jm_fetch(NAME FILE <file> SHA256 <hash> URL <url> [PATTERNS <pattern>...]
+#          [PATCH_DIR <folder> PATCHES <patch>...])
 #
-# Unpacks the archive into <build>/_thirdparty/NAME, applies the patches in PATCH_DIR
-# below that, and sets JM_NAME_DIR to the folder. It does this once: again only when
-# the archive or a patch named here is another one.
+# Unpacks the archive, or only what matches PATTERNS, into <build>/_thirdparty/NAME,
+# applies the patches in PATCH_DIR below that, and sets JM_NAME_DIR to the folder. It
+# does this once: again only when the archive, a pattern or a patch named here is
+# another one.
 function(jm_fetch name)
-    cmake_parse_arguments(ARG "" "FILE;SHA256;URL;PATCH_DIR" "PATCHES" ${ARGN})
+    cmake_parse_arguments(ARG "" "FILE;SHA256;URL;PATCH_DIR" "PATTERNS;PATCHES" ${ARGN})
     set(dir "${JM_FETCH_DIR}/${name}")
     set(JM_${name}_DIR "${dir}" PARENT_SCOPE)
 
-    set(key "${ARG_SHA256}")
+    set(key "${ARG_SHA256} ${ARG_PATTERNS}")
     foreach(patch IN LISTS ARG_PATCHES)
         file(SHA256 "${patch}" patch_hash)
         string(APPEND key " ${patch_hash}")
@@ -188,7 +190,11 @@ function(jm_fetch name)
     jm_archive("${ARG_FILE}" ${ARG_SHA256} "${ARG_URL}" archive)
     file(REMOVE "${dir}.stamp")
     file(REMOVE_RECURSE "${dir}")
-    file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${dir}")
+    set(only "")
+    if(ARG_PATTERNS)
+        set(only PATTERNS ${ARG_PATTERNS})
+    endif()
+    file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${dir}" ${only})
     # The files have the times of the release, which are older than any object file, so
     # that a build after another patch would not compile them again.
     file(GLOB_RECURSE unpacked "${dir}/*")

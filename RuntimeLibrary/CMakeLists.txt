@@ -31,10 +31,6 @@ if(NOT TOP_SRC)
     message(STATUS "TOP_SRC was not defined, using ${TOP_SRC}")
 endif()
 
-if(NOT MINPACK_HOME)
-    set(MINPACK_HOME ${TOP_SRC}/ThirdParty/Minpack/cminpack-1.3.2/)
-    message(STATUS "MINPACK_HOME was not defined, using ${MINPACK_HOME}")
-endif()
 include_directories(${MINPACK_HOME})
 
 # Install locations, relative to CMAKE_INSTALL_PREFIX. The prefix is what

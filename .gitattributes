@@ -73,7 +73,6 @@ Dockerfile*     text eol=lf
 # Vendored and generated trees should not count towards language statistics and
 # should be collapsed in pull request diffs by default.
 ThirdParty/**       linguist-vendored
-external/**         linguist-vendored
 *.jrag              linguist-language=Java
 *.jadd              linguist-language=Java
 *.ast               linguist-language=Java

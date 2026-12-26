@@ -119,7 +119,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
           # Advisory: most of these scripts predate the project's move to git and
           # fixing them is not what a build pull request is for.
-          find . -name '*.sh' -not -path './ThirdParty/*' -not -path './external/*' \
+          find . -name '*.sh' -not -path './ThirdParty/*' \
             -print0 | xargs -0 -r shellcheck --severity=error || \
             echo "::warning::shellcheck reported errors; see the log."
 
@@ -129,7 +129,7 @@ jobs:
           python -m pip install --quiet ruff
           # E9 = syntax errors, F63/F7/F82 = genuine bugs (undefined names and
           # the like). Style is not policed; this repository has 15 years of it.
-          ruff check --select=E9,F63,F7,F82 --exclude=ThirdParty,external . || \
+          ruff check --select=E9,F63,F7,F82 --exclude=ThirdParty . || \
             echo "::warning::ruff found problems in legacy Python; see the log."
           # tools/ is new code and is held to the full default rule set.
           ruff check tools/

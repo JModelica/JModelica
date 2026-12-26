@@ -77,6 +77,30 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
 
+  source:
+    name: Source archive
+    needs: version
+    if: needs.version.outputs.released != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Build offline source archive
+        run: |
+          set -euo pipefail
+          python tools/make_source_archive.py \
+            --version "${{ needs.version.outputs.version }}" \
+            --output dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jmodelica-source
+          path: |
+            dist/jmodelica-*-source.tar.gz
+            dist/jmodelica-*-source.tar.gz.sha256
+          if-no-files-found: error
+
   # The draft does not wait for this, because GitHub often has no Mac to give. It links to
   # this run, where the job "macOS / Result" says what ran on one.
   macos:
@@ -91,7 +115,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [version, bundles]
+    needs: [version, bundles, source]
     # A release must have every platform. `needs` alone would also hold back on a
     # tag; the condition only keeps a trial run from publishing.
     if: startsWith(github.ref, 'refs/tags/') || inputs.publish
@@ -191,6 +215,13 @@ jobs:
             needs PyFMI.
 
             **Not included yet:** Optimica (dynamic optimization) and the rest of `pyjmi`.
+
+            ## Offline source archive
+
+            `jmodelica-${{ needs.version.outputs.version }}-source.tar.gz` contains
+            this repository together with the third-party numerical archives under
+            `third-party-archives/`, so the C runtime can be built without network
+            access (`-DJMODELICA_ARCHIVES=<unpacked>/third-party-archives`).
 
             What changed is in the
             [changelog](https://github.com/${{ github.repository }}/blob/${{ github.sha }}/CHANGELOG.txt).

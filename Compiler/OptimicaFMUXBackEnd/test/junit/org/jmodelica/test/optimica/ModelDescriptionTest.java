@@ -18,6 +18,7 @@ package org.jmodelica.test.optimica;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.InputStream;
@@ -54,6 +55,7 @@ public class ModelDescriptionTest {
     private static final Path HOME = Paths.get(System.getenv("JMODELICA_HOME"));
 
     private static final String EXP = "https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd";
+    private static final String OPT = "https://svn.jmodelica.org/trunk/XML/daeOptimization.xsd";
 
     /**
      * File and class. Between them they have names with dots, temporary variables,
@@ -90,6 +92,30 @@ public class ModelDescriptionTest {
             }
         }
         assertEquals("", errors.toString());
+    }
+
+    @Test
+    public void freeTimesAndInstants() throws Exception {
+        Schema schema = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)
+                .newSchema(HOME.resolve("XML/jmodelicaModelDescription.xsd").toFile());
+        Document xml = parse(compile("MinTimeProblems.mop", "MinTimeProblems.MinTimeProblem1"));
+        schema.newValidator().validate(new DOMSource(xml));
+
+        Element opt = (Element) xml.getElementsByTagNameNS(OPT, "Optimization").item(0);
+        assertEquals("true", opt.getAttribute("normalized"));
+
+        Element finalTime = (Element) opt.getElementsByTagNameNS(OPT, "IntervalFinalTime").item(0);
+        assertEquals("true", finalTime.getElementsByTagNameNS(OPT, "Free").item(0).getTextContent().trim());
+        assertEquals("3.0", finalTime.getElementsByTagNameNS(OPT, "InitialGuess").item(0).getTextContent().trim());
+
+        NodeList timed = xml.getElementsByTagNameNS(EXP, "TimedVariable");
+        assertTrue(timed.getLength() >= 2);
+        for (int i = 0; i < timed.getLength(); i++) {
+            Element tv = (Element) timed.item(i);
+            Element instant = (Element) tv.getElementsByTagNameNS(EXP, "Instant").item(0);
+            Element id = (Element) instant.getElementsByTagNameNS(EXP, "Identifier").item(0);
+            assertEquals("finalTime", name(id));
+        }
     }
 
     private File compile(String file, String className) throws Exception {

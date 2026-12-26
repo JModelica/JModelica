@@ -44,12 +44,20 @@ constraint
 						<exp:QualifiedNamePart name=\"sys\"/>
 						<exp:QualifiedNamePart name=\"x\"/>
 					</exp:Identifier>
+					<exp:Instant>
+						<exp:Identifier>
+							<exp:QualifiedNamePart name=\"finalTime\"/>
+						</exp:Identifier>
+					</exp:Instant>
 				</exp:TimedVariable>
 				<exp:TimedVariable timePointIndex = \"0\" >
 					<exp:Identifier>
 						<exp:QualifiedNamePart name=\"sys\"/>
 						<exp:QualifiedNamePart name=\"x\"/>
 					</exp:Identifier>
+					<exp:Instant>
+						<exp:IntegerLiteral>1</exp:IntegerLiteral>
+					</exp:Instant>
 				</exp:TimedVariable>
 			</exp:Add>
 		</opt:ObjectiveFunction>
@@ -102,6 +110,11 @@ constraint
 						<exp:QualifiedNamePart name=\"sys\"/>
 						<exp:QualifiedNamePart name=\"x\"/>
 					</exp:Identifier>
+					<exp:Instant>
+						<exp:Identifier>
+							<exp:QualifiedNamePart name=\"finalTime\"/>
+						</exp:Identifier>
+					</exp:Instant>
 				</exp:TimedVariable>
 				<exp:IntegerLiteral>3</exp:IntegerLiteral>
 			</opt:ConstraintEq>
@@ -168,5 +181,67 @@ equation
 	</opt:Optimization>
 ")})));
 end IfExp1;
+
+optimization FreeFinalTime1(objective = finalTime, finalTime(free = true, start = 1, initialGuess = 3) = 4)
+    Real x(start = 1, fixed = true);
+    input Real u;
+equation
+    der(x) = u;
+constraint
+    x(finalTime) = 0;
+
+    annotation(__JModelica(UnitTesting(tests={
+        XMLCodeGenTestCase(
+            name="FreeFinalTime1",
+            description="Free final time reports Free, InitialGuess, normalized flag and timed instant",
+            generate_xml_equations=true,
+            template="$XML_Optimization$",
+            generatedCode="
+<opt:Optimization static=\"false\" normalized=\"true\" >
+		<opt:ObjectiveFunction>
+			<exp:Identifier>
+				<exp:QualifiedNamePart name=\"finalTime\"/>
+			</exp:Identifier>
+		</opt:ObjectiveFunction>
+		<opt:IntegrandObjectiveFunction>
+			<exp:StringLiteral>No integrand objective function</exp:StringLiteral>
+		</opt:IntegrandObjectiveFunction>
+		<opt:IntervalStartTime>
+			<opt:Value>0.0</opt:Value>
+			<opt:Free>false</opt:Free>
+			<opt:InitialGuess>0.0</opt:InitialGuess>
+		</opt:IntervalStartTime>
+		<opt:IntervalFinalTime>
+			<opt:Value>1.0</opt:Value>
+			<opt:Free>true</opt:Free>
+			<opt:InitialGuess>3.0</opt:InitialGuess>
+		</opt:IntervalFinalTime>
+		<opt:TimePoints>
+			<opt:TimePoint index = \"0\" value = \"1.0\">
+				<opt:QualifiedName>
+					<exp:QualifiedNamePart name=\"x\"/>
+				</opt:QualifiedName>
+			</opt:TimePoint>
+		</opt:TimePoints>
+		<opt:PathConstraints>
+		</opt:PathConstraints>
+		<opt:PointConstraints>
+			<opt:ConstraintEq>
+				<exp:TimedVariable timePointIndex = \"0\" >
+					<exp:Identifier>
+						<exp:QualifiedNamePart name=\"x\"/>
+					</exp:Identifier>
+					<exp:Instant>
+						<exp:Identifier>
+							<exp:QualifiedNamePart name=\"finalTime\"/>
+						</exp:Identifier>
+					</exp:Instant>
+				</exp:TimedVariable>
+				<exp:IntegerLiteral>0</exp:IntegerLiteral>
+			</opt:ConstraintEq>
+		</opt:PointConstraints>
+	</opt:Optimization>
+")})));
+end FreeFinalTime1;
 
 end OptimicaXMLTests;

@@ -58,10 +58,24 @@ These parts of `pyjmi` are included:
 |---|---|---|
 | `pyjmi.log` | Reads what the solvers in an FMU log | numpy |
 | `pyjmi.optimization.dfo` | Minimizes any Python function without derivatives, such as the difference between a simulation and measurements | scipy |
+| `pyjmi.optimization.fmux_casadi` | Reads Optimica FMUX XML and solves dynamic optimization problems by direct collocation with IPOPT | casadi, numpy |
+| `pyjmi.casadi_interface` | Pure-Python CasADi 3 `Model`, `OptimizationProblem`, `transfer_model` and `transfer_optimization_problem` | casadi, numpy |
+| `pyjmi.linearization` | Analytical DAE linearization (`linearize_dae_with_point`, `linearize_dae_with_simresult`) with CasADi 3 | casadi, numpy |
+| `pyjmi.optimization.polynomial` | Radau, Gauss and Lobatto collocation polynomials | numpy, scipy |
 | `pyjmi.ukf` | State estimation with an unscented Kalman filter | PyFMI |
 | `pyjmi.common`, `pymodelica.common` | Other names for the modules `io`, `core` and `algorithm_drivers` of `pyfmi.common` | PyFMI |
 
-For example, to see how many iterations each system of nonlinear equations took:
+For example, to compile and solve an Optimica problem with CasADi 3 (`pip install casadi numpy`):
+
+```python
+from pyjmi import transfer_optimization_problem
+
+op = transfer_optimization_problem("VDP_pack.VDP_Opt_Simple", "VDP.mop")
+res = op.optimize(options={"n_e": 30, "n_cp": 3})
+print(res.objective, res.final("x1"))
+```
+
+Or to see how many iterations each system of nonlinear equations took:
 
 ```python
 from pyjmi.log import gather_solves, parse_jmi_log
@@ -77,7 +91,5 @@ for solve in gather_solves(parse_jmi_log("log.txt")):
 
 With an FMU for co-simulation with FMI 1.0, it is `parse_jmi_log("log.txt", "Slave")`.
 
-Not included yet are Optimica and everything that is built on it: optimization with
-collocation, model predictive control, moving horizon estimation, grey-box
-identification, and linearization of optimization problems
+Not packaged yet are the legacy `casadi_collocation` / MPC / MHE / grey-box wrappers
 ([#24](https://github.com/JModelica/JModelica/issues/24)).

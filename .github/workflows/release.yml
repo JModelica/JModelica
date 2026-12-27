@@ -210,11 +210,13 @@ jobs:
             not simulated. If they have passed the whole check on a Mac too, the job
             "macOS / Result" of [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) says so.
 
-            The wheels also have the parts of `pyjmi` that do not need Optimica:
-            `pyjmi.log`, `pyjmi.optimization.dfo` and `pyjmi.ukf`. The last one
-            needs PyFMI.
+            The wheels also include `pyjmi.log`, `pyjmi.optimization.dfo`,
+            `pyjmi.ukf` (needs PyFMI), and Optimica support on CasADi 3
+            (`pymodelica.compile_fmux`, `pyjmi.optimization.fmux_casadi`,
+            `pyjmi.casadi_interface`, `pyjmi.linearization`,
+            `pyjmi.optimization.polynomial`; install with `pip install casadi numpy`).
 
-            **Not included yet:** Optimica (dynamic optimization) and the rest of `pyjmi`.
+            **Not packaged yet:** legacy `casadi_collocation` / MPC / MHE / grey-box wrappers.
 
             ## Offline source archive
 

@@ -67,6 +67,7 @@ MODULES = [
     "pyjmi/log/tree.py",
     "pyjmi/optimization/__init__.py",
     "pyjmi/optimization/dfo.py",
+    "pyjmi/optimization/fmux_casadi.py",
     "pyjmi/optimization/func_eval.py",
     "pyjmi/optimization/thread_feval.py",
     "pyjmi/ukf.py",

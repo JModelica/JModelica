@@ -344,8 +344,8 @@ task libs(type: Copy) {
 assemble.dependsOn libs
 
 // The Optimica compiler, in a jar of its own. It needs Compiler.jar, for the
-// classes outside the two generated packages. It is not in build/libs, because
-// everything there is released, and `assemble` does not make it.
+// classes outside the two generated packages. Built into build/libs by assemble
+// so portable bundles and Python wheels can compile .mop files to FMUX.
 sourceSets {
     optimica {
         java {
@@ -360,12 +360,13 @@ compileOptimicaJava.dependsOn generateOptimicaJastAdd, generateOptimicaModelicaP
 
 tasks.register('optimicaJar', Jar) {
     group = 'Build'
-    description = 'Builds the Optimica compiler, as build/optimica/OptimicaCompiler.jar'
+    description = 'Builds the Optimica compiler, as build/libs/OptimicaCompiler.jar'
 
     from sourceSets.optimica.output
     archiveFileName = 'OptimicaCompiler.jar'
-    destinationDirectory = layout.buildDirectory.dir('optimica')
+    destinationDirectory = layout.buildDirectory.dir('libs')
 }
+assemble.dependsOn optimicaJar
 
 // The compiler's own test-suite: several thousand test cases written as
 // annotations in the .mo files under each module's test/modelica directory.

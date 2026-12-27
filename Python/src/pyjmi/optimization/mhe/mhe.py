@@ -15,14 +15,15 @@
 #    You should have received a copy of the GNU General Public License
 #    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import numpy as N
-from collections import Iterable, OrderedDict
+from collections import OrderedDict
+from collections.abc import Iterable
 from casadi import MX
 from pyjmi.optimization.casadi_collocation import ExternalData
 from pyjmi.common.algorithm_drivers import OptionBase
-import modelicacasadi_wrapper as mc
+from pyjmi import casadi_interface as mc
 
-from ekf_arrival_cost import EKFArrivalCost
-import check_mhe_inputs as check
+from .ekf_arrival_cost import EKFArrivalCost
+from . import check_mhe_inputs as check
 
 
 class MHE(object):

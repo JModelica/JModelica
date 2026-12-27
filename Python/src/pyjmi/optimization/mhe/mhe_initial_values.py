@@ -19,11 +19,11 @@ Module providing a method for generating the initial values of state
 derivatives and algebraic variables for the MHE object.
 """
 from casadi import MX
-import modelicacasadi_wrapper as mc
+from pyjmi import casadi_interface as mc
 from collections import OrderedDict
 import numpy as N
 from pyjmi.optimization.casadi_collocation import ExternalData
-import check_mhe_inputs as check
+from . import check_mhe_inputs as check
 
 def optimize_for_initial_values(op, x_0_guess, u_0, MHE_opts):
     """

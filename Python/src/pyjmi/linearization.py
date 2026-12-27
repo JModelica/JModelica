@@ -21,15 +21,18 @@
 #     http://www.scipy.org/Cookbook/Ctypes 
 
 import numpy as N
-import sys
 from collections import OrderedDict
-from collections.abc import Iterable
-import pyjmi.jmi as jmi
-from pyjmi.common.core import TrajectoryLinearInterpolation
 from functools import reduce
 
-int = N.int32
-N.int = N.int32
+
+def _casadi_substitute(expr, src, dst):
+    """CasADi 3 substitute helper supporting lists of scalar MX symbols."""
+    import casadi
+    if not src:
+        return expr
+    src_vec = casadi.vertcat(*src)
+    dst_vec = casadi.vertcat(*[casadi.MX(v) if not isinstance(v, casadi.MX) else v for v in dst])
+    return casadi.substitute(expr, src_vec, dst_vec)
 
 
 def linear_dae_to_ode(E_dae,A_dae,B_dae,F_dae,g_dae):
@@ -225,7 +228,7 @@ def linearize_dae_with_point(optProblem,t0,z0):
                 for par in mvar_vectors['p_fixed']]
     
     # Substitute non-free parameters in expressions for their values
-    dae = casadi.substitute([optProblem.getDaeResidual()], par_vars, par_vals)
+    dae = _casadi_substitute(optProblem.getDaeResidual(), par_vars, par_vals)
     
     # Substitute named variables with vector variables in expressions
     named_vars = reduce(list.__add__, named_mvar_struct.values()) 
@@ -250,30 +253,24 @@ def linearize_dae_with_point(optProblem,t0,z0):
             i = i + 1
 
     # DAEResidual in terms of the substituted variables
-    DAE = casadi.substitute(dae,
-                            named_vars, 
-                            svector_vars)    
+    DAE = _casadi_substitute(dae, named_vars, svector_vars)    
     
-    # Defines the DAEResidual Function
-    Fdae = casadi.MXFunction([mvar_struct["time"], mvar_struct["dx"],
-                           mvar_struct["x"], mvar_struct["w"],
-                           mvar_struct["u"], mvar_struct["p_opt"]],
-                          DAE)
-    
-    Fdae.init()
-    # Define derivatives
-    dF_dt = Fdae.jacobian(0,0)
-    dF_dt.init()
-    dF_dxdot = Fdae.jacobian(1,0)
-    dF_dxdot.init()
-    dF_dx = Fdae.jacobian(2,0)
-    dF_dx.init()
-    dF_dw = Fdae.jacobian(3,0)
-    dF_dw.init()
-    dF_du = Fdae.jacobian(4,0)
-    dF_du.init()
-    dF_dp = Fdae.jacobian(5,0)
-    dF_dp.init()    
+    # Defines the DAEResidual Function and analytical Jacobians
+    fcn_inputs = [
+        mvar_struct["time"],
+        mvar_struct["dx"],
+        mvar_struct["x"],
+        mvar_struct["w"],
+        mvar_struct["u"],
+        mvar_struct["p_opt"],
+    ]
+    Fdae = casadi.Function("Fdae", fcn_inputs, [DAE])
+    dF_dt = casadi.Function("dF_dt", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["time"])])
+    dF_dxdot = casadi.Function("dF_dxdot", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["dx"])])
+    dF_dx = casadi.Function("dF_dx", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["x"])])
+    dF_dw = casadi.Function("dF_dw", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["w"])])
+    dF_du = casadi.Function("dF_du", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["u"])])
+    dF_dp = casadi.Function("dF_dp", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["p_opt"])])
     
     # Compute reference point for the linearization [t0, dotx0, x0, w0, u0, p0]
     RefPoint=dict()
@@ -282,7 +279,7 @@ def linearize_dae_with_point(optProblem,t0,z0):
     RefPoint["time"] = t0 
     
     #Sort Values for reference point
-    stop=False
+    missing_vars = []
     for vt in z0.keys():
         RefPoint[vt] = N.zeros(n_var[vt])
         passed_indices = list()
@@ -293,61 +290,36 @@ def linearize_dae_with_point(optProblem,t0,z0):
             passed_indices.append(index)
         missing_indices = [i for i in range(n_var[vt]) \
                            if i not in passed_indices]
-        if len(missing_indices)!=0:
-            if not stop:
-                sys.stderr.write("Error: Please provide the value for the following variables in z0:\n")
-            for j in missing_indices:
-                v = mvar_vectors[vt][j]
-                name = v.getName()
-                sys.stderr.write(name+"\n")
-            stop=True
+        for j in missing_indices:
+            missing_vars.append(mvar_vectors[vt][j].getName())
 
-    if stop:
-        sys.exit()
+    if missing_vars:
+        raise ValueError(
+            "Please provide the value for the following variables in z0: "
+            + ", ".join(missing_vars)
+        )
                 
     missing_types = [vt for vt in var_kinds \
                      if vt not in z0.keys() and n_var[vt]!=0]
-    if len(missing_types) !=0:
-        sys.stderr.write("Error: Please provide the following types in z0:\n")
-        for j in missing_types:
-            sys.stderr.write(j + "\n")
-        sys.exit() 
+    if missing_types:
+        raise ValueError(
+            "Please provide the following types in z0: "
+            + ", ".join(missing_types)
+        )
            
     for vk in var_kinds:
         if n_var[vk]==0:
             RefPoint[vk] = N.zeros(n_var[vk])
             
-    #for vk in var_kinds:    
-    #    print "RefPoint[ "+vk+" ]= ", RefPoint[vk]
-        
-    # Set inputs
-    var_kinds = ["time"] + var_kinds
-    for i,varType in enumerate(var_kinds):
-        dF_dt.setInput(RefPoint[varType],i)
-        dF_dxdot.setInput(RefPoint[varType],i)
-        dF_dx.setInput(RefPoint[varType],i)
-        dF_dw.setInput(RefPoint[varType],i)
-        dF_du.setInput(RefPoint[varType],i)
-        dF_dp.setInput(RefPoint[varType],i)
-        Fdae.setInput(RefPoint[varType],i)
-    
-    # Evaluate derivatives
-    dF_dt.evaluate()
-    dF_dxdot.evaluate()
-    dF_dx.evaluate()
-    dF_dw.evaluate()
-    dF_du.evaluate()
-    dF_dp.evaluate()
-    Fdae.evaluate()
-    
-    # Store result in Matrices
-    D = -dF_dt.getOutput()
-    E = dF_dxdot.getOutput()
-    A = -dF_dx.getOutput()
-    B = -dF_du.getOutput()
-    C = -dF_dw.getOutput()
-    h = Fdae.getOutput()
-    G = -dF_dp.getOutput()
+    # Evaluate residual and Jacobians
+    eval_args = [RefPoint[vt] for vt in ["time", "dx", "x", "w", "u", "p_opt"]]
+    D = -dF_dt(*eval_args)
+    E = dF_dxdot(*eval_args)
+    A = -dF_dx(*eval_args)
+    B = -dF_du(*eval_args)
+    C = -dF_dw(*eval_args)
+    h = Fdae(*eval_args)
+    G = -dF_dp(*eval_args)
     
     return E, A, B, C, D, G, h
 
@@ -473,7 +445,7 @@ def linearize_dae_with_simresult(optProblem, t0, sim_result):
                 for par in mvar_vectors['p_fixed']]
     
     # Substitute non-free parameters in expressions for their values
-    dae = casadi.substitute([optProblem.getDaeResidual()], par_vars, par_vals)
+    dae = _casadi_substitute(optProblem.getDaeResidual(), par_vars, par_vals)
     
     # Substitute named variables with vector variables in expressions
     named_vars = reduce(list.__add__, named_mvar_struct.values()) 
@@ -498,32 +470,35 @@ def linearize_dae_with_simresult(optProblem, t0, sim_result):
             i = i + 1
 
     # DAEResidual in terms of the substituted variables
-    DAE = casadi.substitute(dae,
-                            named_vars, 
-                            svector_vars)    
+    DAE = _casadi_substitute(dae, named_vars, svector_vars)    
     
-    # Defines the DAEResidual Function
-    Fdae = casadi.MXFunction([mvar_struct["time"], mvar_struct["dx"],
-                           mvar_struct["x"], mvar_struct["w"],
-                           mvar_struct["u"], mvar_struct["p_opt"]],
-                          DAE)
-    
-    Fdae.init()
-    # Define derivatives
-    dF_dt = Fdae.jacobian(0,0)
-    dF_dt.init()
-    dF_dxdot = Fdae.jacobian(1,0)
-    dF_dxdot.init()
-    dF_dx = Fdae.jacobian(2,0)
-    dF_dx.init()
-    dF_dw = Fdae.jacobian(3,0)
-    dF_dw.init()
-    dF_du = Fdae.jacobian(4,0)
-    dF_du.init()
-    dF_dp = Fdae.jacobian(5,0)
-    dF_dp.init()    
+    # Defines the DAEResidual Function and analytical Jacobians
+    fcn_inputs = [
+        mvar_struct["time"],
+        mvar_struct["dx"],
+        mvar_struct["x"],
+        mvar_struct["w"],
+        mvar_struct["u"],
+        mvar_struct["p_opt"],
+    ]
+    Fdae = casadi.Function("Fdae", fcn_inputs, [DAE])
+    dF_dt = casadi.Function("dF_dt", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["time"])])
+    dF_dxdot = casadi.Function("dF_dxdot", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["dx"])])
+    dF_dx = casadi.Function("dF_dx", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["x"])])
+    dF_dw = casadi.Function("dF_dw", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["w"])])
+    dF_du = casadi.Function("dF_du", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["u"])])
+    dF_dp = casadi.Function("dF_dp", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["p_opt"])])
     
     # Compute reference point for the linearization [t0, dotx0, x0, w0, u0, p0]
+    from pyjmi.common.core import TrajectoryLinearInterpolation
+    import pyjmi.common.io
+    var_not_found = (pyjmi.common.io.VariableNotFoundError,)
+    try:
+        import pyfmi.common.io
+        var_not_found = (pyfmi.common.io.VariableNotFoundError, pyjmi.common.io.VariableNotFoundError)
+    except ImportError:
+        pass
+
     RefPoint=dict()
     var_kinds = ["dx","x", "w", "u", "p_opt"]
     
@@ -533,13 +508,13 @@ def linearize_dae_with_simresult(optProblem, t0, sim_result):
             name = var.getName()
             try:
                 data = sim_result.result_data.get_variable_data(name)
-            except (pyfmi.common.io.VariableNotFoundError, pyjmi.common.io.VariableNotFoundError):
+            except var_not_found:
                 print("Warning: Could not find initial " +
                       "trajectory for variable " + name +
                       ". Using initialGuess attribute value " +
                       "instead.")
                 ordinates = N.array([[
-                    op.get_attr(var, "initialGuess")]])
+                    optProblem.get_attr(var, "initialGuess")]])
                 abscissae = N.array([0])
             else:
                 abscissae = data.t
@@ -554,39 +529,15 @@ def linearize_dae_with_simresult(optProblem, t0, sim_result):
         RefPoint[vk] = N.zeros(n_var[vk])
         for j in range(len(mvar_vectors[vk])):
             RefPoint[vk][j] = traj[mvar_vectors[vk][j]].eval(t0)[0][0]
-            #print mvar_vectors[vk][j], "---->", RefPoint[vk][j]               
     
-    #for vk in var_kinds:
-    #    print "RefPoint[ "+vk+" ]= ", RefPoint[vk]
-        
-    
-    # Set inputs
-    var_kinds = ["time"] + var_kinds
-    for i,varType in enumerate(var_kinds):
-        dF_dt.setInput(RefPoint[varType],i)
-        dF_dxdot.setInput(RefPoint[varType],i)
-        dF_dx.setInput(RefPoint[varType],i)
-        dF_dw.setInput(RefPoint[varType],i)
-        dF_du.setInput(RefPoint[varType],i)
-        dF_dp.setInput(RefPoint[varType],i)
-        Fdae.setInput(RefPoint[varType],i)
-    
-    # Evaluate derivatives
-    dF_dt.evaluate()
-    dF_dxdot.evaluate()
-    dF_dx.evaluate()
-    dF_dw.evaluate()
-    dF_du.evaluate()
-    dF_dp.evaluate()
-    Fdae.evaluate()
-    
-    # Store result in Matrices
-    D = -dF_dt.getOutput()
-    E = dF_dxdot.getOutput()
-    A = -dF_dx.getOutput()
-    B = -dF_du.getOutput()
-    C = -dF_dw.getOutput()
-    h = Fdae.getOutput()
-    G = -dF_dp.getOutput()   
+    # Evaluate residual and Jacobians
+    eval_args = [RefPoint[vt] for vt in ["time", "dx", "x", "w", "u", "p_opt"]]
+    D = -dF_dt(*eval_args)
+    E = dF_dxdot(*eval_args)
+    A = -dF_dx(*eval_args)
+    B = -dF_du(*eval_args)
+    C = -dF_dw(*eval_args)
+    h = Fdae(*eval_args)
+    G = -dF_dp(*eval_args)   
     
     return E, A , B ,C ,D , G, h, RefPoint

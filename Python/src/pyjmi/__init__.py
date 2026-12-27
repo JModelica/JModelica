@@ -18,9 +18,9 @@
 The JModelica.org Python package for working with simulation and optimization of
 FMUs <http:/www.jmodelica.org/>
 
-What works is pyjmi.log, pyjmi.optimization.dfo, and with PyFMI also pyjmi.ukf and
-pyjmi.common. The rest needs Optimica and CasADi, and does not work on Python 3 yet:
-https://github.com/JModelica/JModelica/issues/24
+What works is pyjmi.log, pyjmi.optimization.dfo, pyjmi.optimization.fmux_casadi,
+pyjmi.casadi_interface, pyjmi.linearization, pyjmi.optimization.polynomial (with
+CasADi 3), and with PyFMI also pyjmi.ukf and pyjmi.common.
 """
 
 import os
@@ -30,15 +30,13 @@ from pymodelica import load_fmu, __version__
 
 __all__ = ['load_fmu', 'get_files_path']
 
-_OPTIMICA = ('OptimizationProblem', 'transfer_to_casadi_interface',
+_OPTIMICA = ('OptimizationProblem', 'Model', 'transfer_to_casadi_interface',
              'transfer_optimization_problem', 'transfer_model', 'CasadiModel')
 
 def __getattr__(name):
-    # Say what the matter is to a script that was written for JModelica.org 2.14.
     if name in _OPTIMICA:
-        raise ImportError("pyjmi.%s needs Optimica and CasADi, which JModelica does not "
-                          "support on Python 3 yet: "
-                          "https://github.com/JModelica/JModelica/issues/24" % name)
+        from pyjmi import casadi_interface
+        return getattr(casadi_interface, name)
     raise AttributeError("module 'pyjmi' has no attribute %r" % name)
 
 def get_files_path():

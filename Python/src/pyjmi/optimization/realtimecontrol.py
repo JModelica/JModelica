@@ -12,7 +12,6 @@ import matplotlib.pyplot as plt
 from pyjmi import transfer_optimization_problem
 from pyjmi.optimization.mpc import MPC
 from pyjmi.optimization.casadi_collocation import BlockingFactors
-from casadi import ExternalFunction, NlpSolver
 from pymodelica import compile_fmu
 from pyfmi import load_fmu
 
@@ -81,9 +80,7 @@ class ParameterChanges(object):
         return None
       
       
-class RealTimeBase(object):
-    
-    __metaclass__ = ABCMeta
+class RealTimeBase(metaclass=ABCMeta):
     
     def __init__(self, dt, t_final, start_values, output_names, 
                  input_names, par_changes = ParameterChanges(), noise=0):

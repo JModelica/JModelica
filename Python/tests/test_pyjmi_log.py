@@ -152,10 +152,11 @@ sys.modules.update(dict.fromkeys(["pyfmi", "casadi", "jpype"]))
 import pyjmi, pyjmi.log
 assert not hasattr(numpy, "int") or "int" in before
 assert pyjmi.__version__
+from pyjmi import transfer_optimization_problem
 try:
-    from pyjmi import transfer_optimization_problem
+    transfer_optimization_problem("Dummy")
 except ImportError as e:
-    assert "issues/24" in str(e)
+    assert "casadi" in str(e).lower()
 else:
     raise AssertionError
 assert not hasattr(pyjmi, "nonsense")

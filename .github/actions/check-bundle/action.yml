@@ -30,6 +30,14 @@ runs:
         python -m pip install --quiet dist/*.whl pytest pytest-xdist
         python -m pytest -q -n auto Python/tests
 
+    - name: Check Optimica optimization with CasADi 3
+      shell: bash
+      run: |
+        set -euo pipefail
+        python -m pip install --quiet casadi==3.8.2 numpy
+        python -c 'import casadi; assert casadi.has_nlpsol("ipopt"), "CasADi wheel lacks IPOPT"'
+        python -m pytest -q Python/tests/test_optimica_casadi3.py
+
     # The tests above skip what needs PyFMI, and show that the rest does not. PyFMI
     # is only on conda-forge.
     - uses: prefix-dev/setup-pixi@v0.11.4

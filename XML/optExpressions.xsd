@@ -34,6 +34,7 @@
 		</xs:annotation>
 		<xs:sequence>
 			<xs:element name="Identifier" type="opt:QualifiedName"/>
+			<xs:element name="Instant" type="opt:Exp" minOccurs="0"/>
 		</xs:sequence>
 		<xs:attribute name="timePointIndex" type="xs:integer" use="required"/>
 	</xs:complexType>

@@ -146,7 +146,14 @@ public class OptimicaXMLGenerator extends XMLGenerator {
 			String indent="\t\t";
 			FOptClass optClass = (FOptClass) fclass;
 			
-			genPrinter.println("<opt:Optimization static=\""+optClass.staticAttribute()+"\" >");
+			boolean normalized = (isIntervalTimeFree(optClass, "startTime", optClass.startTimeFreeAttribute())
+					|| isIntervalTimeFree(optClass, "finalTime", optClass.finalTimeFreeAttribute()))
+					&& optClass.myOptions().getBooleanOption("normalize_minimum_time_problems");
+			genPrinter.print("<opt:Optimization static=\"" + optClass.staticAttribute() + "\"");
+			if (normalized) {
+				genPrinter.print(" normalized=\"true\"");
+			}
+			genPrinter.println(" >");
 
 			if(generateEqu){
 				//Objective function
@@ -212,18 +219,56 @@ public class OptimicaXMLGenerator extends XMLGenerator {
 		}	
 	}
 	
+	private FRealVariable findTimeVariable(FOptClass optClass, String name) {
+		for (FVariable fv : optClass.getFVariables()) {
+			if (fv instanceof FRealVariable && fv.name().equals(name)) {
+				return (FRealVariable) fv;
+			}
+		}
+		return null;
+	}
+
+	private boolean isIntervalTimeFree(FOptClass optClass, String name, boolean attrFree) {
+		if (attrFree) {
+			return true;
+		}
+		FRealVariable var = findTimeVariable(optClass, name);
+		return var != null && var.freeAttribute();
+	}
+
+	private void intervalTime_XML(CodeStream genPrinter, FOptClass optClass, String indent,
+			String name, double attrValue, boolean attrFree, boolean attrGuessSet, double attrGuess) {
+		FRealVariable var = findTimeVariable(optClass, name);
+		boolean free = attrFree || (var != null && var.freeAttribute());
+		double value = attrValue;
+		if (var != null && var.hasBindingExp()) {
+			value = var.getBindingExp().ceval().realValue();
+		} else if (free && var != null && var.startAttributeSet()) {
+			value = var.startAttribute();
+		}
+		double guess = attrGuess;
+		if (var != null && var.initialGuessAttributeSet()) {
+			guess = var.initialGuessAttribute();
+		} else if (!attrGuessSet && free && var != null && var.startAttributeSet()) {
+			guess = var.startAttribute();
+		}
+		genPrinter.println(indent + "<opt:Value>" + value + "</opt:Value>");
+		genPrinter.println(indent + "<opt:Free>" + free + "</opt:Free>");
+		genPrinter.println(indent + "<opt:InitialGuess>" + guess + "</opt:InitialGuess>");
+	}
+
 	//XML code generation for interval start time
 	private void intervalStartTime_XML(CodeStream genPrinter, FOptClass optClass, String indent){
-		genPrinter.println(indent + "<opt:Value>" + optClass.startTimeAttribute() + "</opt:Value>");
-		genPrinter.println(indent + "<opt:Free>" + optClass.startTimeFreeAttribute() + "</opt:Free>");
-		genPrinter.println(indent + "<opt:InitialGuess>" + optClass.startTimeInitialGuessAttribute() + "</opt:InitialGuess>");
+		intervalTime_XML(genPrinter, optClass, indent, "startTime",
+				optClass.startTimeAttribute(), optClass.startTimeFreeAttribute(),
+				optClass.startTimeInitialGuessAttributeSet(), optClass.startTimeInitialGuessAttribute());
 	}
 	
 	//XML code generation for interval final time
 	private void intervalFinalTime_XML(CodeStream genPrinter, FOptClass optClass, String indent){
-		genPrinter.println(indent + "<opt:Value>" + optClass.finalTimeAttribute() + "</opt:Value>");
-		genPrinter.println(indent + "<opt:Free>" + optClass.finalTimeFreeAttribute() + "</opt:Free>");
-		genPrinter.println(indent + "<opt:InitialGuess>" + optClass.finalTimeInitialGuessAttribute() + "</opt:InitialGuess>");
+		intervalTime_XML(genPrinter, optClass, indent, "finalTime",
+				optClass.finalTimeAttribute(), optClass.finalTimeFreeAttribute(),
+				optClass.finalTimeInitialGuessAttributeSet(), optClass.finalTimeInitialGuessAttribute());
 	}
 	
 	//XML code generatorio for the time points

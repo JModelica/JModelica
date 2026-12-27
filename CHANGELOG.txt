@@ -1,3 +1,14 @@
+2.17.0 (December 2026): Optimica with CasADi 3, and a smaller repository
+------------------------------------------------------------------------
+*   [NEW] OptimicaCompiler.jar is packaged in the portable archives and Python wheels, and pymodelica.compile_fmux compiles Optimica (.mop) and Modelica (.mo) classes to FMUX archives.
+*   [NEW] Pure-Python CasADi 3 FMUX reader and direct orthogonal collocation solver in pyjmi.optimization.fmux_casadi (load_fmux, parse_model_description, solve_collocation), verified with IPOPT on Lagrange and minimum-time problems.
+*   [NEW] Pure-Python CasADi 3 pyjmi.casadi_interface (Model, OptimizationProblem, transfer_model, transfer_optimization_problem), pyjmi.linearization (linearize_dae_with_point, linearize_dae_with_simresult), and pyjmi.optimization.polynomial (RadauPol, GaussPol, LobattoPol) are packaged in the wheels, with lazy optional imports so pymodelica and pyjmi.log still work without CasADi or PyFMI.
+*   [CHANGE] Remaining legacy pyjmi modules (symbolic_elimination, optimization.mhe, optimization.mpc, optimization.greybox, optimization.realtimecontrol) updated from CasADi 2 / modelicacasadi_wrapper to CasADi 3 / pyjmi.casadi_interface.
+*   [FIXED] FMUX XML export now writes free interval times and timed variable instants, preserves symbolic variable attribute expressions, and repairs function algorithms, records, local arrays, globals, and XML escaping.
+*   [NEW] Releases attach an offline source archive (jmodelica-<version>-source.tar.gz) bundling the repository with the verified third-party numerical archives under third-party-archives/ so the C runtime can be built without network access.
+*   [CHANGE] Vendored third-party numerical archives (SUNDIALS, CMinpack, BLAS/LAPACK, MSL C sources), Java build tools, legacy Autotools/Ant build files, unused third-party libraries, and the legacy C++/JCC CasADiInterface bridge were removed from git; CMake and Gradle fetch and SHA-256-verify build dependencies on demand.
+*   [CHANGE] Bundle CI verifies Optimica compilation and CasADi 3 + IPOPT optimization on every platform, and compiler CI builds with Amazon Corretto 21.
+
 2.16.0 (December 2026): Clocks, and faster FMUs
 -----------------------------------------------
 *   [FIXED] The start value of a variable u that is assigned in a when-clause is no longer ignored when an initial equation uses u, such as pre(x) = u. The start value of x was used instead.

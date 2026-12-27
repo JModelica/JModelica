@@ -71,16 +71,18 @@ A build without them is a valid build. Do not add them as hard requirements.
 
 ### Known gaps
 
-1. **Python 2 → 3.** What works is in the wheel, and in the list `MODULES` in
-   `tools/build_wheel.py`: compiling models with `pymodelica`, `pyjmi.log`,
-   `pyjmi.optimization.dfo` and `pyjmi.ukf`. The rest of `pyjmi` needs Optimica, and
-   has not run on Python 3; the in-process compiler (`compiler_wrappers.py`,
-   `compiler_interface.py`) is still Python 2 in parts (issue #24).
+1. **Python 2 -> 3.** What works is in the wheel, and in the list `MODULES` in
+   `tools/build_wheel.py`: compiling Modelica/Optimica models with `pymodelica`
+   (`compile_fmu`, `compile_fmux`), `pyjmi.log`, `pyjmi.optimization.dfo`,
+   `pyjmi.optimization.fmux_casadi`, `pyjmi.casadi_interface`, `pyjmi.linearization`,
+   `pyjmi.optimization.polynomial`, and `pyjmi.ukf`. Legacy `casadi_collocation` /
+   MPC / MHE / grey-box wrappers and the in-process compiler (`compiler_wrappers.py`,
+   `compiler_interface.py`) are not yet packaged (issue #24).
    `pyjmi.common` is the installed PyFMI's.
-2. **Optimica** is not packaged. `./gradlew build` makes its compiler, as
-   `Compiler/build/optimica/OptimicaCompiler.jar`, and runs the tests in
-   `Compiler/OptimicaFrontEnd/test`; `assemble` does not. Nothing uses that jar yet
-   (issue #24).
+2. **Optimica** is packaged as `OptimicaCompiler.jar` and exercised in bundle CI
+   through `pymodelica.compile_fmux`, `pyjmi.optimization.fmux_casadi`, and
+   `pyjmi.casadi_interface` with CasADi 3 and IPOPT. `./gradlew optimicaTest`
+   runs the compiler's own Optimica test suite.
 
 ## 4. Testing
 

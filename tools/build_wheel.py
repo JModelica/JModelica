@@ -49,7 +49,8 @@ PLATFORM_TAGS = {
 
 # What of Python/src works on Python 3, has tests in Python/tests, and is of use in a
 # wheel. pymodelica needs nothing else, pyjmi.log needs numpy, pyjmi.optimization.dfo
-# scipy, and pyjmi.ukf and the two common packages PyFMI.
+# scipy, pyjmi.casadi_interface / pyjmi.linearization / pyjmi.optimization.fmux_casadi
+# / pyjmi.optimization.polynomial CasADi 3, and pyjmi.ukf and the two common packages PyFMI.
 MODULES = [
     "pymodelica/__init__.py",
     "pymodelica/__main__.py",
@@ -59,7 +60,9 @@ MODULES = [
     "pymodelica/compiler_logging.py",
     "pymodelica/home.py",
     "pyjmi/__init__.py",
+    "pyjmi/casadi_interface.py",
     "pyjmi/common/__init__.py",
+    "pyjmi/linearization.py",
     "pyjmi/log/__init__.py",
     "pyjmi/log/jmi_log.py",
     "pyjmi/log/parser.py",
@@ -69,6 +72,7 @@ MODULES = [
     "pyjmi/optimization/dfo.py",
     "pyjmi/optimization/fmux_casadi.py",
     "pyjmi/optimization/func_eval.py",
+    "pyjmi/optimization/polynomial.py",
     "pyjmi/optimization/thread_feval.py",
     "pyjmi/ukf.py",
 ]

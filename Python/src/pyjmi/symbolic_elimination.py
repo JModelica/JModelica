@@ -20,10 +20,10 @@ import numpy as np
 import copy
 import scipy
 import casadi
-import modelicacasadi_wrapper as ci
+from pyjmi import casadi_interface as ci
 import itertools
 from collections import OrderedDict
-from modelicacasadi_wrapper import Model
+from pyjmi.casadi_interface import Model
 from pyjmi.common.core import ModelBase
 from pyjmi.common.algorithm_drivers import OptionBase
 from functools import reduce
@@ -221,9 +221,9 @@ def find_deps(expr, mx_vars, deps=None):
     """
     if deps is None:
         deps = len(mx_vars) * [False]
-    for i in range(expr.getNdeps()):
-        dep = expr.getDep(i)
-        deps = map(any, zip(deps, [casadi.isEqual(dep, var) for var in mx_vars]))
+    for i in range(expr.n_dep()):
+        dep = expr.dep(i)
+        deps = [a or b for a, b in zip(deps, [casadi.is_equal(dep, var) for var in mx_vars])]
         deps = find_deps(dep, mx_vars, deps)
     return deps
 
@@ -318,19 +318,17 @@ class Component(object):
         all unknowns.
         """
         # Check if block is linear
-        res_f = casadi.MXFunction(self.mx_vars, self.eq_expr)
-        res_f.setOption("name", "block_residual_for_solvability")
-        res_f.init()
         is_linear = True
         for i in range(self.n):
             for j in range(self.n):
                 # Check if jac[i, j] depends on block unknowns
-                if casadi.dependsOn(res_f.jac(i, j), self.mx_vars):
+                jac_ij = casadi.jacobian(self.eq_expr[j], self.mx_vars[i])
+                if any(casadi.depends_on(jac_ij, v) for v in self.mx_vars):
                     is_linear = False
                     found_edges = 0
                     for edge in edges:
-                        if (casadi.isEqual(self.eq_expr[j], edge.eq.expression) and
-                            casadi.isEqual(self.mx_vars[i], edge.var.mx_var)):
+                        if (casadi.is_equal(self.eq_expr[j], edge.eq.expression) and
+                            casadi.is_equal(self.mx_vars[i], edge.var.mx_var)):
                             edge.linear = False
                             found_edges += 1
                     if found_edges != 1:
@@ -364,34 +362,20 @@ class Component(object):
         """
         if not self.solvable:
             raise RuntimeError("Can only create linear equation system for solvable blocks.")
-        res = casadi.vertcat(self.eq_expr)
+        res = casadi.vertcat(*self.eq_expr)
         all_vars = self.mx_vars + known_vars + solved_vars
-        res_f = casadi.MXFunction(all_vars , [res])
-        res_f.setOption("name", "block_residual_for_creating_linear_eq")
-        res_f.init()
 
         # Create coefficient function
-        A = []
-        for i in range(self.n):
-            jac_f = res_f.jacobian(i)
-            jac_f.setOption("name", "block_jacobian")
-            jac_f.init()
-            A.append(jac_f.call(all_vars, self.options['inline'])[0])
-        self.A_fcn = casadi.MXFunction(all_vars, [casadi.horzcat(A)])
-        self.A_fcn.setOption("name", "A")
-        self.A_fcn.init()
+        A = [casadi.jacobian(res, self.mx_vars[i]) for i in range(self.n)]
+        self.A_fcn = casadi.Function("A", all_vars, [casadi.horzcat(*A)])
         if self.options['closed_form']:
-            self.A_fcn = casadi.SXFunction(self.A_fcn)
-            self.A_fcn.init()
+            self.A_fcn = self.A_fcn.expand()
 
         # Create right-hand side function
-        rhs = casadi.mul(self.A_fcn.call(all_vars, self.options['inline'])[0], casadi.vertcat(self.mx_vars)) - res
-        self.b_fcn = casadi.MXFunction(all_vars + tear_vars, [rhs])
-        self.b_fcn.setOption("name", "b")
-        self.b_fcn.init()
+        rhs = casadi.mtimes(self.A_fcn.call(all_vars)[0], casadi.vertcat(*self.mx_vars)) - res
+        self.b_fcn = casadi.Function("b", all_vars + tear_vars, [rhs])
         if self.options['closed_form']:
-            self.b_fcn = casadi.SXFunction(self.b_fcn)
-            self.b_fcn.init()
+            self.b_fcn = self.b_fcn.expand()
 
         # TODO: Remove this
         self.A_sym = A
@@ -432,7 +416,7 @@ class Component(object):
 
         # Update component indices
         i = 0
-        for (eq, var) in itertools.izip(causal_equations, causal_variables):
+        for (eq, var) in zip(causal_equations, causal_variables):
             eq.local_index = i
             var.local_index = i
             eq.local_blt_index = None
@@ -454,32 +438,29 @@ class Component(object):
                                "Additional tearing variables needed.")
 
         # Compose component equations and variables
-        causal_eq_expr = casadi.vertcat([comp.eq_expr[0] for comp in causal_graph.components])
-        tearing_eq_expr = casadi.vertcat([tearing_eq.expression for tearing_eq in tearing_equations])
+        causal_eq_expr = casadi.vertcat(*[comp.eq_expr[0] for comp in causal_graph.components])
+        tearing_eq_expr = casadi.vertcat(*[tearing_eq.expression for tearing_eq in tearing_equations])
         self.causalized_vars = causalized_vars = [comp.variables[0] for comp in causal_graph.components]
         causal_mx_vars = [comp.mx_vars[0] for comp in causal_graph.components]
         tearing_mx_vars = [var.mx_var for var in tearing_variables]
 
         # Compose component block matrices and right-hand sides
         eq_sys = {}
-        eq_sys["A"] = casadi.horzcat([casadi.jacobian(causal_eq_expr, var) for var in causal_mx_vars])
-        eq_sys["B"] = casadi.horzcat([casadi.jacobian(causal_eq_expr, var) for var in tearing_mx_vars])
-        eq_sys["C"] = casadi.horzcat([casadi.jacobian(tearing_eq_expr, var) for var in causal_mx_vars])
-        eq_sys["D"] = casadi.horzcat([casadi.jacobian(tearing_eq_expr, var) for var in tearing_mx_vars])
-        eq_sys["a"] = (casadi.mul(eq_sys["A"], casadi.vertcat(causal_mx_vars)) +
-                       casadi.mul(eq_sys["B"], casadi.vertcat(tearing_mx_vars)) - causal_eq_expr)
-        eq_sys["b"] = (casadi.mul(eq_sys["C"], casadi.vertcat(causal_mx_vars)) +
-                       casadi.mul(eq_sys["D"], casadi.vertcat(tearing_mx_vars)) - tearing_eq_expr)
+        eq_sys["A"] = casadi.horzcat(*[casadi.jacobian(causal_eq_expr, var) for var in causal_mx_vars])
+        eq_sys["B"] = casadi.horzcat(*[casadi.jacobian(causal_eq_expr, var) for var in tearing_mx_vars])
+        eq_sys["C"] = casadi.horzcat(*[casadi.jacobian(tearing_eq_expr, var) for var in causal_mx_vars])
+        eq_sys["D"] = casadi.horzcat(*[casadi.jacobian(tearing_eq_expr, var) for var in tearing_mx_vars])
+        eq_sys["a"] = (casadi.mtimes(eq_sys["A"], casadi.vertcat(*causal_mx_vars)) +
+                       casadi.mtimes(eq_sys["B"], casadi.vertcat(*tearing_mx_vars)) - causal_eq_expr)
+        eq_sys["b"] = (casadi.mtimes(eq_sys["C"], casadi.vertcat(*causal_mx_vars)) +
+                       casadi.mtimes(eq_sys["D"], casadi.vertcat(*tearing_mx_vars)) - tearing_eq_expr)
 
         # Create functions for evaluating equation system components
         self.fcn = {}
         for alpha in ["A", "B", "C", "D", "a", "b"]:
-            fcn = casadi.MXFunction(all_vars, [eq_sys[alpha]])
-            fcn.setOption("name", alpha)
-            fcn.init()
+            fcn = casadi.Function(alpha, all_vars, [eq_sys[alpha]])
             if self.options['closed_form']:
-                fcn = casadi.SXFunction(fcn)
-                fcn.init()
+                fcn = fcn.expand()
             self.fcn[alpha] = fcn
 
     def tear_nonlin_eq(self, known_vars, solved_vars, matches, global_index):
@@ -525,7 +506,7 @@ class Component(object):
 
         # Update component indices
         i = 0
-        for (eq, var) in itertools.izip(causal_equations, causal_variables):
+        for (eq, var) in zip(causal_equations, causal_variables):
             eq.local_index = i
             var.local_index = i
             eq.local_blt_index = None
@@ -1003,7 +984,7 @@ def create_edges(equations, variables):
         for equation in equations:
             expr = equation.expression
             deps_incidence = np.array(find_deps(expr, mx_vars))
-            deps_equal = np.array(map(lambda mx_var: casadi.isEqual(expr, mx_var), mx_vars))
+            deps_equal = np.array([casadi.is_equal(expr, mx_var) for mx_var in mx_vars])
             deps = deps_incidence + deps_equal
             for (i, var) in enumerate(variables):
                 if deps[i]:
@@ -1110,8 +1091,8 @@ class BLTModel(object):
                                      par_kind in par_kinds])
 
         # Sort free/fixed parameters
-        fixed_pars = filter(lambda par: not model.get_attr(par, "free"), pars)
-        free_pars = filter(lambda par: model.get_attr(par, "free"), pars)
+        fixed_pars = [par for par in pars if not model.get_attr(par, "free")]
+        free_pars = [par for par in pars if model.get_attr(par, "free")]
         mvar_vectors['p_fixed'] = fixed_pars
         n_var['p_fixed'] = len(mvar_vectors['p_fixed'])
         mvar_vectors['p_opt'] = free_pars
@@ -1128,7 +1109,11 @@ class BLTModel(object):
         named_dae_equations = model.getDaeEquations()
 
         # Eliminate parameters
-        [named_initial, named_dae] = casadi.substitute([named_initial, named_dae], par_vars, par_vals)
+        if par_vars:
+            src_vec = casadi.vertcat(*par_vars)
+            dst_vec = casadi.vertcat(*[casadi.MX(v) if not isinstance(v, casadi.MX) else v for v in par_vals])
+            named_initial = casadi.substitute(named_initial, src_vec, dst_vec)
+            named_dae = casadi.substitute(named_dae, src_vec, dst_vec)
 
         # Create named symbolic variable structure
         mx_var_struct["time"] = [model.getTimeVariable()]
@@ -1138,7 +1123,7 @@ class BLTModel(object):
         # Create variables
         i = 0
         for vk in ["dx", "w"]:
-            for (mvar, mx_var) in itertools.izip(mvar_vectors[vk], mx_var_struct[vk]):
+            for (mvar, mx_var) in zip(mvar_vectors[vk], mx_var_struct[vk]):
                 if self.options['tearing'] and mvar.getTearing():
                     tearing = True
                 else:
@@ -1148,7 +1133,7 @@ class BLTModel(object):
 
         # Create equations
         i = 0
-        for (named_res, named_eq) in itertools.izip(named_dae, named_dae_equations):
+        for (named_res, named_eq) in zip([named_dae[idx] for idx in range(named_dae.numel())], named_dae_equations):
             if self.options['tearing'] and named_eq.getTearing():
                 tearing = True
             else:
@@ -1269,15 +1254,15 @@ class BLTModel(object):
                         Ainv = casadi.solve(A, I) # TODO: Is it better to solve twice instead?
                     else:
                         Ainv = casadi.solve(A, I, options['linear_solver']) # TODO: Is it better to solve twice instead?
-                    CAinv = casadi.mul(C, Ainv)
+                    CAinv = casadi.mtimes(C, Ainv)
                     if options['closed_form']:
-                        torn_sol = casadi.solve(D - casadi.mul(CAinv, B),
-                                                b - casadi.mul(CAinv, a))
+                        torn_sol = casadi.solve(D - casadi.mtimes(CAinv, B),
+                                                b - casadi.mtimes(CAinv, a))
                     else:
-                        torn_sol = casadi.solve(D - casadi.mul(CAinv, B),
-                                                b - casadi.mul(CAinv, a), options['linear_solver'])
-                    causal_sol = casadi.mul(Ainv, a - casadi.mul(B, torn_sol))
-                    sol = casadi.vertcat([causal_sol, torn_sol])
+                        torn_sol = casadi.solve(D - casadi.mtimes(CAinv, B),
+                                                b - casadi.mtimes(CAinv, a), options['linear_solver'])
+                    causal_sol = casadi.mtimes(Ainv, a - casadi.mtimes(B, torn_sol))
+                    sol = casadi.vertcat(causal_sol, torn_sol)
 
                     # Store causal solution
                     for (i, var) in enumerate(co.causalized_vars + co.block_tear_vars):
@@ -1320,8 +1305,8 @@ class BLTModel(object):
                         
                     # Solve
                     if options['closed_form']:
-                        sol = casadi.mul(casadi.inv(A), b)
-                        casadi.simplify(sol)
+                        sol = casadi.mtimes(casadi.inv(A), b)
+                        sol = casadi.simplify(sol)
                     else:
                         sol = casadi.solve(A, b, options['linear_solver'])
 
@@ -1384,8 +1369,8 @@ class BLTModel(object):
                                 
                             # Solve
                             if options['closed_form']:
-                                sol = casadi.mul(casadi.inv(A), b)
-                                casadi.simplify(sol)
+                                sol = casadi.mtimes(casadi.inv(A), b)
+                                sol = casadi.simplify(sol)
                             else:
                                 sol = casadi.solve(A, b, options['linear_solver'])
 
@@ -1411,15 +1396,13 @@ class BLTModel(object):
                             explicit_unsolved_algebraics.extend([var.mvar for var in causal_co.variables
                                                                  if not var.is_der])
                             explicit_unsolved_vars.extend(causal_co.mx_vars)
-                            res = casadi.vertcat(causal_co.eq_expr)
+                            res = casadi.vertcat(*causal_co.eq_expr)
                             all_vars = causal_co.mx_vars + known_vars + solved_vars + tear_mx_vars
-                            res_f = casadi.MXFunction(all_vars , [res])
-                            res_f.init()
+                            res_f = casadi.Function("res_f", all_vars, [res])
                             if options['closed_form']:
                                 explicit_unsolved_sx_vars.extend(causal_co.sx_vars)
-                                sx_res = casadi.SXFunction(res_f)
-                                sx_res.init()
-                                residuals.extend(sx_res.call(causal_co.sx_vars + sx_known_vars + solved_expr, True))
+                                sx_res = res_f.expand()
+                                residuals.extend(sx_res.call(causal_co.sx_vars + sx_known_vars + solved_expr))
                                 solved_expr.extend(causal_co.sx_vars)
                             else:
                                 residuals.extend(res_f.call(causal_co.mx_vars + known_vars +
@@ -1433,23 +1416,20 @@ class BLTModel(object):
                     if options['closed_form']:
                         # Create SX residual
                         explicit_unsolved_sx_vars.extend([var.sx_var for var in co.block_tear_vars])
-                        res = casadi.vertcat([eq.expression for eq in co.block_tear_res])
+                        res = casadi.vertcat(*[eq.expression for eq in co.block_tear_res])
                         co.tear_mx_vars = tear_mx_vars = [var.mx_var for var in co.block_tear_vars]
                         all_vars = tear_mx_vars + known_vars + solved_vars
-                        res_f = casadi.MXFunction(all_vars , [res])
-                        res_f.init()
-                        sx_res = casadi.SXFunction(res_f)
-                        sx_res.init()
-                        residuals.extend(sx_res.call(tear_mx_vars + known_vars + solved_expr, True))
+                        res_f = casadi.Function("res_f", all_vars, [res])
+                        sx_res = res_f.expand()
+                        residuals.extend(sx_res.call(tear_mx_vars + known_vars + solved_expr))
 
                         raise NotImplementedError
                         #~ solved_expr.extend(co.sx_vars) # Need to figure out what do here
                     else:
-                        res = casadi.vertcat([eq.expression for eq in co.block_tear_res])
+                        res = casadi.vertcat(*[eq.expression for eq in co.block_tear_res])
                         co.tear_mx_vars = tear_mx_vars = [var.mx_var for var in co.block_tear_vars]
                         all_vars = tear_mx_vars + known_vars + solved_vars
-                        res_f = casadi.MXFunction(all_vars , [res])
-                        res_f.init()
+                        res_f = casadi.Function("res_f", all_vars, [res])
                         residuals.extend(res_f.call(tear_mx_vars + known_vars + solved_expr))
                         solved_expr.extend(tear_mx_vars)
                     solved_vars.extend(tear_mx_vars)
@@ -1460,15 +1440,13 @@ class BLTModel(object):
                     n_unsolvable += co.n
                     explicit_unsolved_algebraics.extend([var.mvar for var in co.variables if not var.is_der])
                     explicit_unsolved_vars.extend(co.mx_vars)
-                    res = casadi.vertcat(co.eq_expr)
+                    res = casadi.vertcat(*co.eq_expr)
                     all_vars = co.mx_vars + known_vars + solved_vars 
-                    res_f = casadi.MXFunction(all_vars , [res])
-                    res_f.init()
+                    res_f = casadi.Function("res_f", all_vars, [res])
                     if options['closed_form']:
                         explicit_unsolved_sx_vars.extend(co.sx_vars)
-                        sx_res = casadi.SXFunction(res_f)
-                        sx_res.init()
-                        residuals.extend(sx_res.call(co.sx_vars + sx_known_vars + solved_expr, True))
+                        sx_res = res_f.expand()
+                        residuals.extend(sx_res.call(co.sx_vars + sx_known_vars + solved_expr))
                         solved_expr.extend(co.sx_vars)
                     else:
                         residuals.extend(res_f.call(co.mx_vars + known_vars + solved_expr))
@@ -1477,7 +1455,7 @@ class BLTModel(object):
             global_index += co.n
 
         # Save results
-        self._dae_residual = casadi.vertcat(residuals)
+        self._dae_residual = casadi.vertcat(*residuals)
         self._explicit_unsolved_algebraics = [var for var in self._model.getVariables(self.REAL_ALGEBRAIC) if
                                               var in explicit_unsolved_algebraics] # Preserve order
         self._solved_algebraics_mvar = [var[1].mvar for var in explicit_solved_algebraics]
@@ -1505,14 +1483,14 @@ class BLTModel(object):
         for i in range(co.n):
             for vk in ['dx', 'x', 'u', 'w', 'p_opt']:
                 for dae_var in self._mx_var_struct[vk]:
-                    if casadi.dependsOn(co.eq_expr[i], [dae_var]) and dae_var.getName() != var.name:
+                    if casadi.depends_on(co.eq_expr[i], dae_var) and dae_var.name() != var.name:
                         deps.append(dae_var)
         deps = list(set(deps))
 
         # Find torn dependencies
         torn_dep_names = []
         for dep in deps:
-            torn_dep_names += self._dependencies[dep.getName()]
+            torn_dep_names += self._dependencies[dep.name()]
         torn_dep_names = list(set(torn_dep_names))
 
         # Compute density measure
@@ -1536,8 +1514,8 @@ class BLTModel(object):
                     inc_torn_dep_names = []
                     for dep in deps:
                         # If dependency causes fill-in
-                        if not casadi.dependsOn(self._graph.equations[inc].expression, [dep]):
-                            inc_torn_dep_names += self._dependencies[dep.getName()]
+                        if not casadi.depends_on(self._graph.equations[inc].expression, dep):
+                            inc_torn_dep_names += self._dependencies[dep.name()]
                     n_dependencies = len(set(inc_torn_dep_names))
                     measure += n_dependencies - 1
         else:
@@ -1704,12 +1682,9 @@ class BLTOptimizationProblem(BLTModel, ModelBase):
         objective_integrand = [self._op.getObjectiveIntegrand()]
         if self.options['closed_form']:
             all_vars = self._explicit_unsolved_vars + self._known_vars + self._explicit_solved_vars
-            mx_f = casadi.MXFunction(all_vars, path_lhs + path_rhs + objective_integrand)
-            mx_f.init()
-            sx_f = casadi.SXFunction(mx_f)
-            sx_f.init()
-            new_expr = sx_f.call(self._explicit_unsolved_sx_vars + self._sx_known_vars + solved_expr,
-                                 self.options['inline'])
+            mx_f = casadi.Function("path_obj", all_vars, path_lhs + path_rhs + objective_integrand)
+            sx_f = mx_f.expand()
+            new_expr = sx_f.call(self._explicit_unsolved_sx_vars + self._sx_known_vars + solved_expr)
         else:
             new_expr = casadi.substitute(path_lhs + path_rhs + objective_integrand, solved_vars, solved_expr)
 
@@ -1723,7 +1698,7 @@ class BLTOptimizationProblem(BLTModel, ModelBase):
             self._path_constraints = np.array(path_lhs) - np.array(path_rhs)
             self._objective_integrand = objective_integrand
         else:
-            for (path, lhs, rhs) in itertools.izip(path_constraints, path_lhs, path_rhs):
+            for (path, lhs, rhs) in zip(path_constraints, path_lhs, path_rhs):
                 path.setLhs(lhs)
                 path.setRhs(rhs)
             self._path_constraints = np.array(path_constraints)
@@ -1833,19 +1808,18 @@ class BLTOptimizationProblem(BLTModel, ModelBase):
             for (i, sol_alg) in self._explicit_solved_algebraics:
                 res[sol_alg.name] = []
                 explicit_solved_expr.append(self._solved_expr[i])
-            alg_sol_f = casadi.MXFunction(self._known_vars + self._explicit_unsolved_vars, explicit_solved_expr)
-            alg_sol_f.init()
+            alg_sol_f = casadi.Function("alg_sol", self._known_vars + self._explicit_unsolved_vars, explicit_solved_expr)
             if op_res.solver.expand_to_sx != "no":
-                alg_sol_f = casadi.SXFunction(alg_sol_f)
-                alg_sol_f.init()
+                alg_sol_f = alg_sol_f.expand()
 
             # Compute solved algebraics
             for k in range(len(res['time'])):
-                for (i, var) in enumerate(self._known_vars + self._explicit_unsolved_vars):
-                    alg_sol_f.setInput(res[var.getName()][k], i)
-                alg_sol_f.evaluate()
+                vals = [res[var.getName()][k] for var in (self._known_vars + self._explicit_unsolved_vars)]
+                out = alg_sol_f(*vals)
+                if not isinstance(out, (list, tuple)):
+                    out = [out]
                 for (i, sol_alg) in enumerate(self._explicit_solved_algebraics):
-                    res[sol_alg[1].name].append(alg_sol_f.getOutput(i).toArray().reshape(-1))
+                    res[sol_alg[1].name].append(np.array(out[i]).reshape(-1))
 
         # Add results for all alias variables (only needed for solved algebraics) and convert to array
         for var in self._model.getAllVariables():

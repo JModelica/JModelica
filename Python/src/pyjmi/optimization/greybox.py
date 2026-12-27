@@ -25,9 +25,8 @@ from scipy.stats import chi2
 from pymodelica import compile_fmu
 from pyjmi import get_files_path
 from casadi import MX
-import cPickle as pickle
-import modelicacasadi_wrapper as mc
-from scipy.stats import chi2
+import pickle
+from pyjmi import casadi_interface as mc
 
 from pyjmi.common.io import VariableNotFoundError as jmiVariableNotFoundError
 from pyjmi import transfer_optimization_problem

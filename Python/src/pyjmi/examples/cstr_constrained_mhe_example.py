@@ -8,7 +8,7 @@ from pymodelica import compile_fmu
 from pyfmi import load_fmu
 from pyjmi import get_files_path, transfer_optimization_problem
 
-import modelicacasadi_wrapper as mc
+from pyjmi import casadi_interface as mc
 from casadi import MX
 
 import pyjmi.optimization.mhe.mhe_initial_values as initv

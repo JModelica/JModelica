@@ -19,8 +19,16 @@ from collections import OrderedDict
 from collections.abc import Iterable
 import casadi
 import sys
-import modelicacasadi_wrapper as mc
+from pyjmi import casadi_interface as mc
 from functools import reduce
+
+
+def _casadi_substitute(expr, src, dst):
+    if not src:
+        return expr
+    src_vec = casadi.vertcat(*src)
+    dst_vec = casadi.vertcat(*[casadi.MX(v) if not isinstance(v, casadi.MX) else v for v in dst])
+    return casadi.substitute(expr, src_vec, dst_vec)
 
 
 class EKFArrivalCost(object):
@@ -193,34 +201,27 @@ class EKFArrivalCost(object):
 
 
         # DAEResidual in terms of the substituted variables
-        self._dae = casadi.substitute([self.op.getDaeResidual()],
-                                      named_vars, 
-                                      svector_vars)
+        self._dae = _casadi_substitute(self.op.getDaeResidual(), named_vars, svector_vars)
         # Get parameter values
         par_vars = [par.getVar() for par in self._mvar_vectors['p_fixed']]
         par_vals = [self.op.get_attr(par, "_value")
                     for par in self._mvar_vectors['p_fixed']]
 
         # Substitute non-free parameters in expressions for their values
-        DAE = casadi.substitute(self._dae, par_vars, par_vals)
-        # Defines the DAEResidual Function
-        self.Fdae = casadi.MXFunction([self._mvar_struct["time"], 
-                                       self._mvar_struct["dx"],
-                                       self._mvar_struct["x"], 
-                                       self._mvar_struct["c"],
-                                       self._mvar_struct["u"]], 
-                                       DAE)
-
-        self.Fdae.init()
-        # Define derivatives
-        self.dF_dxdot = self.Fdae.jacobian(1,0)
-        self.dF_dxdot.init()
-        self.dF_dx = self.Fdae.jacobian(2,0)
-        self.dF_dx.init()
-        self.dF_dc = self.Fdae.jacobian(3,0)
-        self.dF_dc.init()
-        self.dF_du = self.Fdae.jacobian(4,0)
-        self.dF_du.init()
+        DAE = _casadi_substitute(self._dae, par_vars, par_vals)
+        # Defines the DAEResidual Function and analytical Jacobians
+        fcn_inputs = [
+            self._mvar_struct["time"],
+            self._mvar_struct["dx"],
+            self._mvar_struct["x"],
+            self._mvar_struct["c"],
+            self._mvar_struct["u"],
+        ]
+        self.Fdae = casadi.Function("Fdae", fcn_inputs, [DAE])
+        self.dF_dxdot = casadi.Function("dF_dxdot", fcn_inputs, [casadi.jacobian(DAE, self._mvar_struct["dx"])])
+        self.dF_dx = casadi.Function("dF_dx", fcn_inputs, [casadi.jacobian(DAE, self._mvar_struct["x"])])
+        self.dF_dc = casadi.Function("dF_dc", fcn_inputs, [casadi.jacobian(DAE, self._mvar_struct["c"])])
+        self.dF_du = casadi.Function("dF_du", fcn_inputs, [casadi.jacobian(DAE, self._mvar_struct["u"])])
     
     def recalculate_jacobian_functions(self):
         """
@@ -249,24 +250,20 @@ class EKFArrivalCost(object):
         par_vals = [self.op.get_attr(par, "_value")
                     for par in parameter_vars]
         # Substitute non-free parameters in expressions for their values
-        DAE = casadi.substitute(self._dae, par_vars, par_vals)
-        # Defines the DAEResidual Function
-        self.Fdae = casadi.MXFunction([self._mvar_struct["time"], 
-                                       self._mvar_struct["dx"],
-                                       self._mvar_struct["x"], 
-                                       self._mvar_struct["c"],
-                                       self._mvar_struct["u"]], 
-                                       DAE)
-        self.Fdae.init()
-        # Define derivatives
-        self.dF_dxdot = self.Fdae.jacobian(1,0)
-        self.dF_dxdot.init()
-        self.dF_dx = self.Fdae.jacobian(2,0)
-        self.dF_dx.init()
-        self.dF_dc = self.Fdae.jacobian(3,0)
-        self.dF_dc.init()
-        self.dF_du = self.Fdae.jacobian(4,0)
-        self.dF_du.init()
+        DAE = _casadi_substitute(self._dae, par_vars, par_vals)
+        # Defines the DAEResidual Function and analytical Jacobians
+        fcn_inputs = [
+            self._mvar_struct["time"],
+            self._mvar_struct["dx"],
+            self._mvar_struct["x"],
+            self._mvar_struct["c"],
+            self._mvar_struct["u"],
+        ]
+        self.Fdae = casadi.Function("Fdae", fcn_inputs, [DAE])
+        self.dF_dxdot = casadi.Function("dF_dxdot", fcn_inputs, [casadi.jacobian(DAE, self._mvar_struct["dx"])])
+        self.dF_dx = casadi.Function("dF_dx", fcn_inputs, [casadi.jacobian(DAE, self._mvar_struct["x"])])
+        self.dF_dc = casadi.Function("dF_dc", fcn_inputs, [casadi.jacobian(DAE, self._mvar_struct["c"])])
+        self.dF_du = casadi.Function("dF_du", fcn_inputs, [casadi.jacobian(DAE, self._mvar_struct["u"])])
     
     def update_process_noise_covariance_matrix(self, process_noise_cov):
         """
@@ -396,25 +393,12 @@ class EKFArrivalCost(object):
             if self._nvar[vk]==0:
                 RefPoint[vk] = N.zeros(self._nvar[vk])
 
-        # Set inputs
-        var_kinds = ["time"] + var_kinds
-        for i,varType in enumerate(var_kinds):
-            self.dF_dxdot.setInput(RefPoint[varType],i)
-            self.dF_dx.setInput(RefPoint[varType],i)
-            self.dF_dc.setInput(RefPoint[varType],i)
-            self.dF_du.setInput(RefPoint[varType],i)
-
         # Evaluate derivatives
-        self.dF_dxdot.evaluate()
-        self.dF_dx.evaluate()
-        self.dF_dc.evaluate()
-        self.dF_du.evaluate()
-
-        # Store result in Matrices
-        E = self.dF_dxdot.getOutput()
-        A = -self.dF_dx.getOutput()
-        B = -self.dF_du.getOutput()
-        C = -self.dF_dc.getOutput()
+        eval_args = [RefPoint[vt] for vt in ["time", "dx", "x", "c", "u"]]
+        E = self.dF_dxdot(*eval_args)
+        A = -self.dF_dx(*eval_args)
+        B = -self.dF_du(*eval_args)
+        C = -self.dF_dc(*eval_args)
         
         return E, A, B, C
     

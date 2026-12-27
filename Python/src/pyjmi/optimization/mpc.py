@@ -19,7 +19,7 @@ from pyjmi.jmi_algorithm_drivers import MPCAlgResult, LocalDAECollocationAlg, Lo
 from pyjmi.optimization.casadi_collocation import BlockingFactors
 import time, types
 import numpy as N
-import modelicacasadi_wrapper as ci
+from pyjmi import casadi_interface as ci
 import casadi
 from pyjmi.common.io import VariableNotFoundError as jmiVariableNotFoundError
 

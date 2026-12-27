@@ -27,16 +27,15 @@ import scipy.special as SP
 try:
     import casadi
 except ImportError:
+    casadi = None
     logging.warning(
         'Could not find CasADi package, aborting.')
 
-class LocalPol(object):
+class LocalPol(metaclass=abc.ABCMeta):
     
     """
     Abstract base class for Lagrange polynomials used for local collocation.
     """
-    
-    __metaclass__ = abc.ABCMeta
     
     def __init__(self, n):
         """
@@ -61,7 +60,10 @@ class LocalPol(object):
     
     def _calc_der_vals(self):
         # Derivatives of all basis polynomials at all interpolation points
-        der_vals = casadi.DMatrix.ones(self.n + 1, self.n + 1)
+        if casadi is not None:
+            der_vals = casadi.DM.ones(self.n + 1, self.n + 1)
+        else:
+            der_vals = N.ones((self.n + 1, self.n + 1))
         for j in range(self.n + 1):
             for k in range(self.n + 1):
                 der_vals[j, k] = lagrange_derivative_eval(self.p, j,
@@ -587,8 +589,7 @@ def legendre_Pn_roots(K):
     supdiag = [i/N.sqrt(4.0*i*i-1) for i in range(1,K)]
 
     A = N.diag(supdiag, 1)+N.diag(supdiag, -1)
-    r = N.linalg.eig(A)[0]
-    r.sort()
+    r = N.linalg.eigvalsh(A)
     return r
     
 def legendre_dPn_roots(K):
@@ -622,8 +623,7 @@ def legendre_dPn_roots(K):
     supdiag = [N.sqrt(i*(i+2.0)/((2.0*i+1.0)*(2.0*i+3.0))) for i in range(1,K)]
     
     A = N.diag(supdiag, 1)+N.diag(supdiag, -1)
-    r = N.linalg.eig(A)[0]
-    r.sort()
+    r = N.linalg.eigvalsh(A)
     return r
 
 def jacobi_a1_b0_roots(K):
@@ -659,8 +659,7 @@ def jacobi_a1_b0_roots(K):
     B = [-1.0/((2.0*i+1.0)*(2.0*i+3.0)) for i in range(0,K)]
      
     M = N.diag(A, 1)+N.diag(A, -1)+N.diag(B)
-    r = N.linalg.eig(M)[0]
-    r.sort()
+    r = N.linalg.eigvalsh(M)
     return r
 
 def differentiation_matrix(type, K):

@@ -20,9 +20,6 @@ aspect XMLCodeGen_Optimica {
 	public void FTimedVariable.prettyPrint_XML(Printer p, CodeStream str, String indent){
 		String namespace = "exp";
 		String tag = "TimedVariable";	
-		String tagId = "Identifier";
-		String tagExp = "Instant";
-		
 		FAccess iduse = this.getName();
 		FExp arg = this.getArg();
 		
@@ -32,7 +29,18 @@ aspect XMLCodeGen_Optimica {
 		//Identifier	
 		iduse.prettyPrintIdentifier_XML(p, str, p.indent(indent));
 		
+		//Instant expression
+		enclose_XML(p, str, p.indent(indent), "Instant", arg);
+		
 		str.println(indent + "</"+ namespace + ":" + tag + ">");	
+	}
+	
+	public void FStartTimeExp.prettyPrint_XML(Printer p, CodeStream str, String indent) {
+		new FAccessString("startTime").prettyPrintIdentifier_XML(p, str, indent);
+	}
+	
+	public void FFinalTimeExp.prettyPrint_XML(Printer p, CodeStream str, String indent) {
+		new FAccessString("finalTime").prettyPrintIdentifier_XML(p, str, indent);
 	}
 	
 	public void FRelationConstraint.prettyPrint_XML(Printer p, CodeStream str, String indent) {

@@ -116,7 +116,7 @@
 							</xs:annotation>
 							<xs:complexType>
 								<xs:sequence>
-									<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd"/>
+									<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd" minOccurs="0" maxOccurs="unbounded"/>
 								</xs:sequence>
 							</xs:complexType>
 						</xs:element>
@@ -160,6 +160,36 @@
 				<xs:element name="OutputArgument" type="fun:FunctionCallLeft" minOccurs="0" maxOccurs="unbounded"/>
 				<xs:element ref="exp:FunctionCall"/>
 			</xs:sequence>
+		</xs:complexType>
+	</xs:element>
+	<xs:element name="InitArray">
+		<xs:annotation>
+			<xs:documentation>Local array allocation statement in a function</xs:documentation>
+		</xs:annotation>
+		<xs:complexType>
+			<xs:sequence>
+				<xs:element ref="exp:Identifier"/>
+				<xs:element name="Size" type="exp:Exp" minOccurs="0" maxOccurs="unbounded"/>
+			</xs:sequence>
+		</xs:complexType>
+	</xs:element>
+	<xs:element name="External">
+		<xs:annotation>
+			<xs:documentation>External function call statement</xs:documentation>
+		</xs:annotation>
+		<xs:complexType>
+			<xs:sequence>
+				<xs:element name="ReturnVariable" type="exp:Exp" minOccurs="0"/>
+				<xs:element name="Arguments" minOccurs="0">
+					<xs:complexType>
+						<xs:sequence minOccurs="0" maxOccurs="unbounded">
+							<xs:any namespace="##targetNamespace https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd"/>
+						</xs:sequence>
+					</xs:complexType>
+				</xs:element>
+			</xs:sequence>
+			<xs:attribute name="language" type="xs:normalizedString" use="required"/>
+			<xs:attribute name="name" type="xs:normalizedString"/>
 		</xs:complexType>
 	</xs:element>
 	<xs:element name="Assertion">

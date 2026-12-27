@@ -81,10 +81,21 @@ aspect XMLCodeGen {
 		for (String name : attr.keySet()) {
 			buf.append(' ');
 			buf.append(name);
-			buf.append('=');
-			buf.append(attr.get(name));
+			buf.append("=\"");
+			buf.append(XMLUtil.escape(attr.get(name)));
+			buf.append('"');
 		}
 		return buf.toString();
+	}
+
+	protected static String ASTNode.xmlTypeName(FType type) {
+		if (type.isRecord()) {
+			return "Record";
+		} else if (type.isEnum()) {
+			return "Enumeration";
+		} else {
+			return type.scalarType().toString();
+		}
 	}
 	
 	public void ASTNode.open_XML(CodeStream str, String indent) {
@@ -180,6 +191,13 @@ aspect XMLCodeGen {
 		str.println("</"+ namespace + ":" + tag + ">");
 		
 	}
+
+	@Override
+	public void FStringLitExp.prettyPrint_XML(Printer p, CodeStream str, String indent) {
+		str.print(indent + "<exp:StringLiteral>");
+		str.print(XMLUtil.escape(getString()));
+		str.println("</exp:StringLiteral>");
+	}
 	
 	public void FExp.prettyPrint_XML(Printer p, CodeStream str, String indent) {
 		String indent2 = p.indent(indent);
@@ -245,6 +263,16 @@ aspect XMLCodeGen {
 		enclose_XML(p, str, indent2, "Arguments", getArgs());
 		close_XML(str, indent);
 	}
+
+	public void FRecordConstructor.prettyPrint_XML(Printer p, CodeStream str, String indent) {
+		String indent2 = p.indent(indent);
+		open_XML(str, indent);
+		enclose_XML(p, str, indent2, "Name", getRecord());
+		for (FExp arg : getArgs()) {
+			enclose_XML(p, str, indent2, "Argument", arg);
+		}
+		close_XML(str, indent);
+	}
 	
 	//------------------------ Equations -------------------------
 	
@@ -291,8 +319,12 @@ aspect XMLCodeGen {
     public void FFunctionVariable.prettyPrint_XML(Printer p, CodeStream str, String indent) {
 		String indent2 = p.indent(indent);
 		String indent3 = p.indent(indent2);
-		open_XML(str, indent, attr_XML("type", getType().scalarType().toString()));
+		FType t = getType();
+		open_XML(str, indent, attr_XML("type", xmlTypeName(t)));
 		enclose_XML(p, str, indent2, "Name", getFAccess());
+		if (t.isRecord()) {
+			enclose_XML(p, str, indent2, "Record", new FAccessString(((FRecordType) t.scalarType()).getName()));
+		}
 		
 		Size s = size();
 		for (int i = 0; i < s.ndims(); i++) {
@@ -300,12 +332,42 @@ aspect XMLCodeGen {
 			if (s.hasValue(i))
 				p.print(s.createFExp(i), str, indent3);
 			else
-				str.format("%s<exp:UndefinedDimension/>", indent3);
+				str.format("%s<exp:UndefinedDimension/>\n", indent3);
 			close_XML(str, indent2, "Size");
 		}
 
 		if (hasBindingExp())
 			enclose_XML(p, str, indent2, "BindingExpression", getBindingExp());
+		close_XML(str, indent);
+    }
+
+    public void FRecordDecl.prettyPrint_XML(Printer p, CodeStream str, String indent) {
+		String indent2 = p.indent(indent);
+		String indent3 = p.indent(indent2);
+		String indent4 = p.indent(indent3);
+		open_XML(str, indent);
+		enclose_XML(p, str, indent2, "Name", getFAccess());
+		for (FVariable field : getFVariables()) {
+			FType t = field.type();
+			open_XML(str, indent2, "Field", attr_XML("type", xmlTypeName(t)));
+			enclose_XML(p, str, indent3, "Name", field.getFAccess());
+			if (t.isRecord()) {
+				enclose_XML(p, str, indent3, "Record", new FAccessString(((FRecordType) t.scalarType()).getName()));
+			}
+			Size s = field.size();
+			for (int i = 0; i < s.ndims(); i++) {
+				open_XML(str, indent3, "Size");
+				if (s.hasValue(i))
+					p.print(s.createFExp(i), str, indent4);
+				else
+					str.format("%s<exp:UndefinedDimension/>\n", indent4);
+				close_XML(str, indent3, "Size");
+			}
+			if (field.hasBindingExp()) {
+				enclose_XML(p, str, indent3, "BindingExpression", field.getBindingExp());
+			}
+			close_XML(str, indent2, "Field");
+		}
 		close_XML(str, indent);
     }
 	
@@ -329,6 +391,47 @@ aspect XMLCodeGen {
     public void FStatement.prettyPrint_XML(Printer p, CodeStream str, String indent) {
     	single_XML(str, indent);
     }
+
+    public void FInitArrayStmt.prettyPrint_XML(Printer p, CodeStream str, String indent) {
+		String indent2 = p.indent(indent);
+		open_XML(str, indent);
+		p.print(getFAccessExp(), str, indent2);
+		for (FExp size : getSizes()) {
+			enclose_XML(p, str, indent2, "Size", size);
+		}
+		close_XML(str, indent);
+    }
+
+    public void FExternalStmt.prettyPrint_XML(Printer p, CodeStream str, String indent) {
+		String indent2 = p.indent(indent);
+		Map<String, String> attr = new LinkedHashMap<String, String>();
+		attr.put("language", getFExternalLanguage().xmlLanguage());
+		if (getName() != null && !getName().isEmpty()) {
+			attr.put("name", getName());
+		}
+		if (!hasReturnVar() && getNumArg() == 0) {
+			single_XML(str, indent, attr);
+			return;
+		}
+		open_XML(str, indent, attr);
+		if (hasReturnVar()) {
+			enclose_XML(p, str, indent2, "ReturnVariable", getReturnVar());
+		}
+		if (getNumArg() > 0) {
+			open_XML(str, indent2, "Arguments");
+			for (FExp arg : getArgs()) {
+				p.print(arg, str, p.indent(indent2));
+			}
+			close_XML(str, indent2, "Arguments");
+		}
+		close_XML(str, indent);
+    }
+
+    syn String FExternalLanguage.xmlLanguage() = "unknown";
+    eq FCExternalLanguage.xmlLanguage() = FCExternalLanguage.LANGUAGE_STRING;
+    eq FFortran77ExternalLanguage.xmlLanguage() = FFortran77ExternalLanguage.LANGUAGE_STRING;
+    eq FBuiltinExternalLanguage.xmlLanguage() = FBuiltinExternalLanguage.LANGUAGE_STRING;
+    eq FUnknownExternalLanguage.xmlLanguage() = getLanguage();
     
     public void FAssignStmt.prettyPrint_XML(Printer p, CodeStream str, String indent) {
 		String indent2 = p.indent(indent);
@@ -480,7 +583,7 @@ aspect XMLCodeGen {
 	public void FAccessString.prettyPrint_XML(Printer p, CodeStream str, String indent) {
 		// TODO: Should probably be changed in schema, a simple string should be enough here
 		for (String part : getName().split("\\."))
-			str.println(indent + "<exp:QualifiedNamePart name=\"" + part + "\"/>");
+			str.println(indent + "<exp:QualifiedNamePart name=\"" + XMLUtil.escape(part) + "\"/>");
 	}
 	
 	public void FAccessFull.prettyPrint_XML(Printer p, CodeStream str, String indent) {
@@ -491,7 +594,7 @@ aspect XMLCodeGen {
 	public void FAccessPart.prettyPrint_XML(Printer p, CodeStream str, String indent) {
 		String namespace = "exp";
 		String tag = this.xmlTag();
-		String nameAttr = " name=\"" + this.getName() + "\"";
+		String nameAttr = " name=\"" + XMLUtil.escape(this.getName()) + "\"";
 		
 		if (this.hasFArraySubscripts()){
 			str.println(indent + "<" + namespace + ":" + tag + nameAttr + ">");
@@ -705,6 +808,8 @@ aspect XMLTagBinding{
         eq FMinExp.xmlTag() = "Min";
         eq FMaxExp.xmlTag() = "Max";
         eq FAbsExp.xmlTag() = "Abs";
+        eq FSignExp.xmlTag() = "Sign";
+        eq FSizeExp.xmlTag() = "Size";
         eq FDerExp.xmlTag() = "Der";
         eq FSinExp.xmlTag() = "Sin";
         eq FCosExp.xmlTag() = "Cos";
@@ -728,6 +833,7 @@ aspect XMLTagBinding{
         eq FIfExp.xmlTag() = "If";
         eq FArray.xmlTag() = "Array";   
         eq FFunctionCall.xmlTag() = "FunctionCall";
+        eq FRecordConstructor.xmlTag() = "RecordConstructor";
         eq FAssert.xmlTag() = "Assert";
         eq FReinit.xmlTag() = "Reinit";
         //unsupported expressions       
@@ -739,12 +845,14 @@ aspect XMLTagBinding{
        
         //functions
         eq FFunctionDecl.xmlTag() = "Function";
+        eq FRecordDecl.xmlTag() = "Record";
         eq FFunctionCallLeft.xmlTag() = "OutputArgument";
         eq FAlgorithm.xmlTag() = "Algorithm";
         eq FBreakStmt.xmlTag() = "Break";
         eq FReturnStmt.xmlTag() = "Return";
         eq FAssignStmt.xmlTag() = "Assign";
         eq FFunctionCallStmt.xmlTag() = "FunctionCallStatement";
+        eq FInitArrayStmt.xmlTag() = "InitArray";
         eq FIfStmt.xmlTag() = "If";
         eq FForStmt.xmlTag() = "For";
         eq FWhileStmt.xmlTag() = "While";
@@ -771,6 +879,7 @@ aspect XMLTagBinding{
     	eq FAbstractEquation.xmlNamespace() = "equ";
     	eq FFunctionVariable.xmlNamespace() = "fun";
     	eq FFunctionDecl.xmlNamespace()     = "fun";
+    	eq FRecordDecl.xmlNamespace()       = "fun";
     	eq FAlgorithm.xmlNamespace()        = "fun";
     	eq FStatement.xmlNamespace()        = "fun";
     	eq FFunctionCallLeft.xmlNamespace() = parentXmlNamespace();

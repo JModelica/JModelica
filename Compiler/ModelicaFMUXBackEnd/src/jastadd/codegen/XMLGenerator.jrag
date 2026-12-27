@@ -572,6 +572,19 @@ public class XMLGenerator extends GenericXMLGenerator {
 						genPrinter.println("\t\t</equ:BindingEquation>");
 					}
 				}
+
+				for (FGlobalVariable variable : fclass.getFGlobalVariables()) {
+					if (variable.hasBindingExp()) {
+						genPrinter.println("\t\t<equ:BindingEquation>");
+						genPrinter.println("\t\t\t<equ:Parameter>");
+						variable.getFAccess().prettyPrint_XML(genPrinter,"\t\t\t\t");
+						genPrinter.println("\t\t\t</equ:Parameter>");
+						genPrinter.println("\t\t\t<equ:BindingExp>");
+						variable.getBindingExp().prettyPrint_XML(genPrinter,"\t\t\t\t");
+						genPrinter.println("\t\t\t</equ:BindingExp>");
+						genPrinter.println("\t\t</equ:BindingEquation>");
+					}
+				}
 			
 				genPrinter.println("\t</equ:BindingEquations>");
 			}
@@ -678,6 +691,29 @@ public class XMLGenerator extends GenericXMLGenerator {
 				for(FFunctionDecl f : fclass.getFFunctionDeclList())
 					f.prettyPrint_XML(genPrinter,"\t\t");								
 				genPrinter.println("\t</fun:FunctionsList>");
+			}
+		}
+	}
+
+	/**
+	 * Internal class used to generate the tags for record declarations.
+	 *
+	 * @see DAETag
+	 */
+	public class DAETag_XML_records extends DAETag {
+
+		public DAETag_XML_records(AbstractGenerator myGenerator, FClass fclass) {
+			super("XML_Records", myGenerator, fclass);
+		}
+
+		@Override
+		public void generate(CodeStream genPrinter) {
+			Boolean generateEqu = fclass.myOptions().getBooleanOption("generate_xml_equations");
+			if (generateEqu && fclass.getNumFRecordDecl() > 0) {
+				genPrinter.println("<fun:RecordsList>");
+				for (FRecordDecl r : fclass.getFRecordDeclList())
+					r.prettyPrint_XML(genPrinter, "\t\t");
+				genPrinter.println("\t</fun:RecordsList>");
 			}
 		}
 	}

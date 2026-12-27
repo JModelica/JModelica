@@ -331,6 +331,11 @@
 			<xs:documentation>Built-in function: max(x,y) , (where x and y must be scalar)</xs:documentation>
 		</xs:annotation>
 	</xs:element>
+	<xs:element name="Size" type="exp:BuiltIn1or2Funct">
+		<xs:annotation>
+			<xs:documentation>Built-in function: size(a) or size(a, dim)</xs:documentation>
+		</xs:annotation>
+	</xs:element>
 	<xs:element name="NoEvent" type="exp:BuiltInFunct">
 		<xs:annotation>
 			<xs:documentation>Built-in function: noEvent</xs:documentation>

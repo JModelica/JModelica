@@ -57,6 +57,8 @@ public class ModelDescriptionTest {
     private static final Path HOME = Paths.get(System.getenv("JMODELICA_HOME"));
 
     private static final String EXP = "https://svn.jmodelica.org/trunk/XML/daeExpressions.xsd";
+    private static final String EQU = "https://svn.jmodelica.org/trunk/XML/daeEquations.xsd";
+    private static final String FUN = "https://svn.jmodelica.org/trunk/XML/daeFunctions.xsd";
     private static final String OPT = "https://svn.jmodelica.org/trunk/XML/daeOptimization.xsd";
 
     /**
@@ -158,14 +160,90 @@ public class ModelDescriptionTest {
         }
     }
 
-    private File compile(String file, String className) throws Exception {
+    @Test
+    public void functionsRecordsArraysGlobalsAndEscaping() throws Exception {
+        Schema schema = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)
+                .newSchema(HOME.resolve("XML/jmodelicaModelDescription.xsd").toFile());
+
+        String[][] functionModels = {
+            { "FunctionAR_opt.mop", "FunctionAR.UnknownArray1" },
+            { "FunctionAR_opt.mop", "FunctionAR.FuncRecord1" },
+            { "VDP.mop", "VDP_pack.VDP_Opt_Function" },
+            { "VDP.mop", "VDP_pack.VDP_Opt_Function_global_constant" },
+        };
+        for (String[] model : functionModels) {
+            Document xml = parse(compile(model[0], model[1], "none"));
+            schema.newValidator().validate(new DOMSource(xml));
+            assertTrue(model[1] + " should declare functions",
+                    xml.getElementsByTagNameNS(FUN, "Function").getLength() > 0);
+            if ("FunctionAR.UnknownArray1".equals(model[1])) {
+                assertTrue("UnknownArray1 should emit fun:InitArray",
+                        xml.getElementsByTagNameNS(FUN, "InitArray").getLength() > 0);
+            }
+            if ("FunctionAR.FuncRecord1".equals(model[1])) {
+                assertTrue("FuncRecord1 should emit fun:RecordsList",
+                        xml.getElementsByTagNameNS(FUN, "RecordsList").getLength() > 0);
+                assertTrue("FuncRecord1 should emit exp:RecordConstructor",
+                        xml.getElementsByTagNameNS(EXP, "RecordConstructor").getLength() > 0);
+            }
+            if ("VDP_pack.VDP_Opt_Function_global_constant".equals(model[1])) {
+                boolean foundGlobal = false;
+                NodeList bindings = xml.getElementsByTagNameNS(EQU, "BindingEquation");
+                for (int i = 0; i < bindings.getLength(); i++) {
+                    Element param = (Element) ((Element) bindings.item(i))
+                            .getElementsByTagNameNS(EQU, "Parameter").item(0);
+                    if (name(param).endsWith(".P.c")) {
+                        foundGlobal = true;
+                    }
+                }
+                assertTrue("global package constant P.c should have a BindingEquation", foundGlobal);
+            }
+        }
+
+        // External function and XML escaping of '<' and '&' in descriptions and strings.
+        Path mop = folder.newFile("ExtEscapeTest.mop").toPath();
+        Files.write(mop, (
+                "optimization ExtEscapeTest(objective = x(finalTime), startTime = 0, finalTime = 1)\n" +
+                "  function extFn\n" +
+                "    input Real a;\n" +
+                "    output Real b;\n" +
+                "    external \"C\" b = my_c_fn(a);\n" +
+                "  end extFn;\n" +
+                "  Real x(start = 1, fixed = true) \"x < 2 & y > 0\";\n" +
+                "  input Real u;\n" +
+                "equation\n" +
+                "  der(x) = extFn(u);\n" +
+                "end ExtEscapeTest;\n"
+        ).getBytes(StandardCharsets.UTF_8));
         OptionRegistry options = OptionRegistry.buildOptions();
         options.setStringOption("MODELICAPATH", HOME.resolve("ThirdParty/MSL").toString());
+        options.setStringOption("inline_functions", "none");
+        OptimicaCompiler compiler = new OptimicaCompiler(options);
+        compiler.setDebugSrcIsHome(true);
+        File target = folder.newFolder("ExtEscapeTest");
+        compiler.compileFMUX("ExtEscapeTest", new String[] { mop.toString() }, target.getPath());
+        Document extXml = parse(new File(target, "ExtEscapeTest.fmux"));
+        schema.newValidator().validate(new DOMSource(extXml));
+        Element ext = (Element) extXml.getElementsByTagNameNS(FUN, "External").item(0);
+        assertEquals("C", ext.getAttribute("language"));
+        assertEquals("my_c_fn", ext.getAttribute("name"));
+    }
+
+    private File compile(String file, String className) throws Exception {
+        return compile(file, className, null);
+    }
+
+    private File compile(String file, String className, String inlineFunctions) throws Exception {
+        OptionRegistry options = OptionRegistry.buildOptions();
+        options.setStringOption("MODELICAPATH", HOME.resolve("ThirdParty/MSL").toString());
+        if (inlineFunctions != null) {
+            options.setStringOption("inline_functions", inlineFunctions);
+        }
         OptimicaCompiler compiler = new OptimicaCompiler(options);
         // JMODELICA_HOME is the source tree here, not an installation.
         compiler.setDebugSrcIsHome(true);
         Path source = HOME.resolve("Python/src/tests_jmodelica/files/Modelica").resolve(file);
-        File target = folder.newFolder(className);
+        File target = folder.newFolder(className + (inlineFunctions == null ? "" : "_" + inlineFunctions));
         compiler.compileFMUX(className, new String[] { source.toString() }, target.getPath());
         return new File(target, className.replace('.', '_') + ".fmux");
     }

@@ -25,4 +25,5 @@ $XML_rootAttributes$>
 	$XML_initialEquations$
 	$XML_Optimization$
 	$XML_Functions$
+	$XML_Records$
 </jmodelicaModelDescription>

@@ -327,6 +327,9 @@ public class XMLGenerator extends GenericXMLGenerator {
                         //variable category
                         generateOneLineTag("VariableCategory", variable.category_XML(), genPrinter);
                     }
+                    if (fclass.myOptions().getBooleanOption("generate_xml_equations")) {
+                        addAttributeExpressions(genPrinter, variable);
+                    }
                     generateClosing("ScalarVariable", genPrinter);
                 }
             }
@@ -359,8 +362,11 @@ public class XMLGenerator extends GenericXMLGenerator {
             if (!var.myOptions().getBooleanOption("generate_xml_equations") && e_start != null && !e_start.isConstantExp())
                 e_start = null;
             if (e_start != null) {
-                generateAttribute("start", var.type().convert(e_start.ceval()).xmlValue(), str);
-                startGenerated = true;
+                CValue val = e_start.ceval();
+                if (!val.isUnknown()) {
+                    generateAttribute("start", var.type().convert(val).xmlValue(), str);
+                    startGenerated = true;
+                }
             }
             
             if (startGenerated && !var.fixedAttribute()) {
@@ -368,6 +374,46 @@ public class XMLGenerator extends GenericXMLGenerator {
                 generateAttribute("fixed", "false", str);
             }
         }
+    }
+
+    protected static boolean isLiteralAttributeExp(FExp exp) {
+        if (exp instanceof FLitExp) {
+            return true;
+        }
+        if (exp instanceof FNegExp) {
+            return ((FNegExp) exp).getFExp() instanceof FLitExp;
+        }
+        return false;
+    }
+
+    protected String[] attributeExpressionNames() {
+        return new String[] { FAttribute.MIN, FAttribute.MAX, FAttribute.NOMINAL, FAttribute.START };
+    }
+
+    protected void addAttributeExpressions(CodeStream genPrinter, FVariable variable) {
+        ArrayList<String> names = new ArrayList<String>();
+        ArrayList<FExp> exps = new ArrayList<FExp>();
+        for (String attrName : attributeExpressionNames()) {
+            if (variable.attributeSet(attrName)) {
+                FExp exp = variable.attributeExp(attrName);
+                if (exp != null && !isLiteralAttributeExp(exp)) {
+                    names.add(attrName);
+                    exps.add(exp);
+                }
+            }
+        }
+        if (names.isEmpty()) {
+            return;
+        }
+        generateOpenTag("AttributeExpressions", genPrinter);
+        for (int i = 0; i < names.size(); i++) {
+            generateTagStart("Attribute", genPrinter);
+            generateAttribute("name", names.get(i), genPrinter);
+            generateOpenEnd(genPrinter);
+            exps.get(i).prettyPrint_XML(genPrinter, "\t\t\t\t");
+            generateClosing("Attribute", genPrinter);
+        }
+        generateClosing("AttributeExpressions", genPrinter);
     }
 
     /**
@@ -399,15 +445,15 @@ public class XMLGenerator extends GenericXMLGenerator {
         generateAttribute("relativeQuantity", "false", str);
         
         // min
-        if(var.minAttributeSet()) {
+        if(var.minAttributeSet() && !var.minAttributeCValue().isUnknown()) {
             generateAttribute("min", var.minAttribute(), str);
         }
         // max
-        if(var.maxAttributeSet()) {
+        if(var.maxAttributeSet() && !var.maxAttributeCValue().isUnknown()) {
             generateAttribute("max", var.maxAttribute(), str);
         }
         // nominal
-        if(var.nominalAttributeSet()) {
+        if(var.nominalAttributeSet() && !var.nominalAttributeCValue().isUnknown()) {
             generateAttribute("nominal", var.nominalAttribute(), str);
         }
         // start and fixed

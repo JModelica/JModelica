@@ -293,16 +293,17 @@ def compile_separate_process(class_name, file_name=[], compiler='auto', target='
         file_name = [file_name]
     file_name = [os.fspath(f) for f in file_name]
 
-    if _which_compiler(file_name, compiler) == 'OPTIMICA':
-        raise IllegalCompilerArgumentError("The Optimica compiler is not "
-            "included in this version of JModelica yet.")
+    selected = _which_compiler(file_name, compiler)
+    if selected == 'OPTIMICA':
+        main_class = 'org.jmodelica.optimica.compiler.OptimicaCompiler'
+    else:
+        main_class = 'org.jmodelica.modelica.compiler.ModelicaCompiler'
 
     # The stack is for deeply nested models. What the user asks for comes last,
     # so that it takes precedence.
     cmd = [_get_separate_JVM(home), '-Xss32m']
     cmd += env.get('JMODELICA_JAVA_OPTS', '').split() + jvm_args.split()
-    cmd += ['-cp', os.path.join(home, 'lib', '*'),
-            'org.jmodelica.modelica.compiler.ModelicaCompiler']
+    cmd += ['-cp', os.path.join(home, 'lib', '*'), main_class]
     cmd.append('-log=' + _gen_log_level(compiler_log_level))
     if compiler_options:
         cmd.append('-opt=' + _gen_compiler_options(compiler_options))

@@ -12,7 +12,7 @@ import zipfile
 
 import pytest
 
-from pymodelica import compile_fmu, compiler, compiler_exceptions, find_home, home
+from pymodelica import compile_fmu, compile_fmux, compiler, compiler_exceptions, find_home, home
 from pymodelica.compiler_logging import CompilerLogHandler
 
 MODEL = """\
@@ -92,13 +92,32 @@ def test_unknown_option(model):
         compile_fmu("Decay", str(model), compiler_options={"nonsense": 1})
 
 
+def test_compile_fmux_optimica(tmp_path):
+    mop = tmp_path / "SimpleOpt.mop"
+    mop.write_text(
+        """\
+optimization SimpleOpt(objective = x(finalTime), startTime = 0, finalTime = 1)
+  Real x(start = 1, fixed = true);
+  input Real u(min = -1, max = 1);
+equation
+  der(x) = u;
+end SimpleOpt;
+""",
+        encoding="utf-8",
+    )
+    fmux = compile_fmux("SimpleOpt", str(mop), compile_to=str(tmp_path))
+    assert os.path.samefile(fmux, tmp_path / "SimpleOpt.fmux")
+    with zipfile.ZipFile(fmux) as archive:
+        description = archive.read("modelDescription.xml").decode("utf-8")
+    assert "<opt:Optimization" in description
+    assert "<exp:TimedVariable" in description
+
+
 def test_bad_arguments(model):
     with pytest.raises(compiler_exceptions.IllegalCompilerArgumentError):
         compile_fmu("Decay", str(model), target="fmu")
     with pytest.raises(compiler_exceptions.IllegalCompilerArgumentError):
         compile_fmu("Decay", str(model), compiler="fortran")
-    with pytest.raises(compiler_exceptions.IllegalCompilerArgumentError):
-        compile_fmu("Decay", "Decay.mop")
     with pytest.raises(NotImplementedError):
         compile_fmu("Decay", str(model), separate_process=False)
 

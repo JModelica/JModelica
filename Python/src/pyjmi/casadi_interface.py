@@ -165,7 +165,12 @@ class Variable:
     ) -> None:
         self._model = model
         self._var = var
-        self._name = name if name is not None else (var.name() if hasattr(var, "name") else str(var))
+        if name is not None:
+            self._name = name
+        elif hasattr(var, "is_symbolic") and var.is_symbolic():
+            self._name = var.name()
+        else:
+            self._name = str(var)
         self._causality = causality
         self._variability = variability
         self._var_type = var_type
@@ -629,7 +634,7 @@ class Model:
         pending = {
             name: expr
             for name, expr in problem.binding_equations.items()
-            if not self._variables.get(name, Variable(self, self._ca.MX(0))).getAttribute("free")
+            if not (self._variables.get(name) is not None and self._variables[name].getAttribute("free"))
         }
         ev = _Evaluator(self._ca, problem, aliases, env=param_env, der_env={})
         for _ in range(len(pending) + 1):

@@ -47,8 +47,26 @@ SAMPLE_XML = """\
       <Real min="-1.0" max="1.0" start="0.0"/>
       <VariableCategory>algebraic</VariableCategory>
     </ScalarVariable>
+    <ScalarVariable name="k" valueReference="3" variability="parameter" causality="internal" alias="noAlias">
+      <Real start="1.0"/>
+      <VariableCategory>independentParameter</VariableCategory>
+    </ScalarVariable>
+    <ScalarVariable name="k2" valueReference="4" variability="parameter" causality="internal" alias="noAlias">
+      <Real/>
+      <VariableCategory>dependentParameter</VariableCategory>
+    </ScalarVariable>
   </ModelVariables>
-  <equ:BindingEquations/>
+  <equ:BindingEquations>
+    <equ:BindingEquation>
+      <equ:Parameter><exp:QualifiedNamePart name="k2"/></equ:Parameter>
+      <equ:BindingExp>
+        <exp:Mul>
+          <exp:RealLiteral>2.0</exp:RealLiteral>
+          <exp:Identifier><exp:QualifiedNamePart name="k"/></exp:Identifier>
+        </exp:Mul>
+      </equ:BindingExp>
+    </equ:BindingEquation>
+  </equ:BindingEquations>
   <equ:DynamicEquations>
     <equ:Equation>
       <exp:Sub>
@@ -166,7 +184,10 @@ def test_casadi_interface_linearization_and_optimize(tmp_path: Path) -> None:
     assert math.isclose(res.objective, -1.0, abs_tol=1e-5)
     assert math.isclose(res.final("x"), -1.0, abs_tol=1e-5)
 
-    # 2. Parameter/attribute override via op.set()
+    # 2. Dependent parameter evaluation & override via op.set()
+    assert math.isclose(op.get("k2"), 2.0, abs_tol=1e-12)
+    op.set("k", 3.0)
+    assert math.isclose(op.get("k2"), 6.0, abs_tol=1e-12)
     op.set("x", 2.5)
     assert math.isclose(op.get("x"), 2.5, abs_tol=1e-12)
 

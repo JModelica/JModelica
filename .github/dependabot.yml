@@ -1,8 +1,8 @@
 version: 2
 
 # Each pull request sends its reviewer mail, so updates come once a month and
-# each ecosystem gets one pull request, major versions included. Security
-# updates do not wait for the schedule.
+# each ecosystem gets at most one pull request, major versions included.
+# Security updates do not wait for the schedule.
 updates:
   # Most actions here follow a major version tag, such as v7, and pick up minor
   # and patch releases by themselves. What arrives is mainly new major versions:
@@ -41,9 +41,10 @@ updates:
     directory: /Compiler
     schedule:
       interval: monthly
-    groups:
-      gradle:
-        patterns: ['*']
+    # Security updates only. The build refuses a file whose SHA-256 is not in
+    # gradle/verification-metadata.xml, and the parser and scanner generators
+    # decide what the compiler looks like, so a person moves these versions.
+    open-pull-requests-limit: 0
     labels:
       - dependencies
       - jules:skip

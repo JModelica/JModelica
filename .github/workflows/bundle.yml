@@ -36,7 +36,7 @@ jobs:
         with:
           distribution: corretto
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Build
         working-directory: Compiler
         run: ./gradlew --no-daemon assemble

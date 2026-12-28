@@ -303,7 +303,7 @@ jobs:
     if: needs.triage.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/actions
           persist-credentials: false

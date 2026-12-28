@@ -30,12 +30,12 @@ configurations {
 dependencies {
     implementation 'net.sf.beaver:beaver-rt:0.9.11'
     // This jar holds the Hamcrest classes it needs.
-    implementation('junit:junit:4.10') { transitive = false }
+    implementation('junit:junit:4.13.2') { transitive = false }
 
-    jastadd 'org.jastadd:jastadd:2.3.4'
+    jastadd 'org.jastadd:jastadd:2.4.0'
     jastaddparser 'org.jastadd:jastaddparser:1.1.0'
     beaver 'net.sf.beaver:beaver-ant:0.9.11'
-    jflex 'de.jflex:jflex:1.4.3'
+    jflex 'de.jflex:jflex:1.9.1'
 }
 
 // Build with whatever JDK (17 or later) runs Gradle, and always emit Java 17

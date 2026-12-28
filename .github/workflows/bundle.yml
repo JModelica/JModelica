@@ -36,7 +36,11 @@ jobs:
         with:
           distribution: corretto
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # The default cache is proprietary and has its own terms of use.
+          # This one is MIT-licensed.
+          cache-provider: basic
       - name: Build
         working-directory: Compiler
         run: ./gradlew --no-daemon assemble

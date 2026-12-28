@@ -68,7 +68,7 @@ jobs:
       tasks: ${{ steps.classify.outputs.tasks }}
       count: ${{ steps.classify.outputs.count }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # Every branch, with full history: ahead/behind counts are the whole
           # point and a shallow clone cannot produce them.
@@ -207,7 +207,7 @@ jobs:
         task: ${{ fromJSON(needs.survey.outputs.tasks) }}
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 

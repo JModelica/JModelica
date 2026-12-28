@@ -35,7 +35,7 @@ jobs:
           - { os: macos-latest,   arch: aarch64 }
           - { os: macos-15-intel, arch: x86_64 }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
@@ -70,7 +70,7 @@ jobs:
     timeout-minutes: 60
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Build and test with Apple's compiler
         run: |
@@ -97,7 +97,7 @@ jobs:
     timeout-minutes: 60
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/build-compiler
         with:
           report-name: compiler-tests-macos
@@ -108,7 +108,7 @@ jobs:
     needs: [bundle, runtime, compiler]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Report what ran on a Mac
         env:
           GH_TOKEN: ${{ github.token }}

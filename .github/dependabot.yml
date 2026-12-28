@@ -1,21 +1,22 @@
 version: 2
 
+# Each pull request sends its reviewer mail, so updates come once a month and
+# each ecosystem gets one pull request, major versions included. Security
+# updates do not wait for the schedule.
 updates:
-  # Actions are pinned by commit SHA in this repository (the Jules action
-  # receives an API key, so a mutable tag is not acceptable there). Dependabot
-  # understands SHA pins and will bump them with the new version in the comment,
-  # which is exactly the review-then-update loop we want.
+  # Most actions here follow a major version tag, such as v7, and pick up minor
+  # and patch releases by themselves. What arrives is mainly new major versions:
+  # read their release notes, for licence changes too, before merging.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      # "/" covers the workflows only, not the actions defined here.
+      - /.github/actions/*
     schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
+      interval: monthly
     groups:
-      # One pull request for routine action bumps rather than six.
       actions:
         patterns: ['*']
-        update-types: [minor, patch]
     labels:
       - dependencies
       - jules:skip
@@ -29,6 +30,9 @@ updates:
       # decision, and Dependabot offers the short-lived ones in between too.
       - dependency-name: eclipse-temurin
         update-types: [version-update:semver-major]
+    groups:
+      docker:
+        patterns: ['*']
     labels:
       - dependencies
       - jules:skip
@@ -37,7 +41,9 @@ updates:
     directory: /Compiler
     schedule:
       interval: monthly
-    open-pull-requests-limit: 3
+    groups:
+      gradle:
+        patterns: ['*']
     labels:
       - dependencies
       - jules:skip

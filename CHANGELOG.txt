@@ -1,5 +1,5 @@
-Next version
-------------
+2.17.2 (December 2026): Safer and faster FMUs
+---------------------------------------------
 *   [FIXED] A Co-Simulation FMU for FMI 1.0 no longer crashes if a log message has more than 50000 characters, and percent signs in messages reach the simulator unchanged.
 *   [FIXED] A long instance name no longer crashes an FMU that copies its log to a file.
 *   [FIXED] On Linux, an FMU always uses its own SUNDIALS, LAPACK and runtime functions. If the simulator had functions with the same names, the FMU called those.

@@ -852,7 +852,7 @@ int uri_to_path(char *path, const char* uri) {
     
     for (i = scheme_len, j = 0; i < uri_len; i++, j++) {
         if (uri[i] == '%') {
-            if (i < uri_len - 2 && isxdigit(uri[i + 1]) && isxdigit(uri[i + 2])) {
+            if (i < uri_len - 2 && isxdigit((unsigned char)uri[i + 1]) && isxdigit((unsigned char)uri[i + 2])) {
                 strncpy(buf, uri + i + 1, 2);
                 path[j] = (unsigned char) strtol(buf, NULL, 16);
                 i += 2;

@@ -397,12 +397,12 @@ void jmi_load_resource(jmi_t *jmi, jmi_string_t res, const jmi_string_t file) {
 
     if (!loc) {
         jmi_log_node(jmi->log, logError, "Error", "Resource location unavailable.");
-        strcpy(res,file);
+        snprintf(res, JMI_PATH_MAX, "%s", file);
         return;
     }
     if (!(jmi->resource_location_verified) && !jmi_dir_exists(loc)) {
         jmi_log_node(jmi->log, logError, "Error", "Resource location does not exist <Path:%s>", loc);
-        strcpy(res,file);
+        snprintf(res, JMI_PATH_MAX, "%s", file);
         return;
     }
     jmi->resource_location_verified = 1;
@@ -410,6 +410,7 @@ void jmi_load_resource(jmi_t *jmi, jmi_string_t res, const jmi_string_t file) {
     len = strlen(loc) + strlen(file);
     if (len >= JMI_PATH_MAX) {
         jmi_log_node(jmi->log, logError, "Error", "File path too long: <Path:%s, File:%s>", loc, file);
+        snprintf(res, JMI_PATH_MAX, "%s", file);
         return;
     }
     strcpy(res, loc);

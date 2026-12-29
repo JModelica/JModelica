@@ -228,6 +228,13 @@ if (${BUILD_ODE_SOLVER_LIB})
             target_link_libraries(jmi_dense_lu_test Threads::Threads)
         endif()
         add_test(NAME jmi_dense_lu_test COMMAND jmi_dense_lu_test)
+
+        add_executable(jmi_log_test jmi_log_test.c)
+        target_link_libraries(jmi_log_test jmi_ode_solver ${JMI_SOLVER_LIBRARIES})
+        if(NOT WIN32)
+            target_link_libraries(jmi_log_test Threads::Threads)
+        endif()
+        add_test(NAME jmi_log_test COMMAND jmi_log_test)
     endif()
 endif()
 

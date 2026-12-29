@@ -18,6 +18,7 @@
 */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
 #include "fmi1_cs.h" 
@@ -151,28 +152,42 @@ void fmi1_cs_free_slave_instance(fmiComponent c) {
 void log_forwarding_me(fmiComponent c, fmiString instanceName, fmiStatus status, fmiString category, fmiString message, ...){
     void *tmp;
     fmi1_cs_t* fmi1_cs;
-    int verification;
+    int verification = 0;
     va_list args;
-    char buffer[50000];
+    char buffer[1024];
+    char* text = buffer;
+    int len;
     
     sscanf(instanceName, "Encoded name: %p %i", &tmp, &verification);
 
+    /* A message can have any length, for example if it has the values of a large vector. */
     va_start(args, message);
-    /* vsnprintf(buffer, sizeof buffer, message, args); */ /* Cannot be used due to C89 */
-    vsprintf (buffer,message, args);
+    len = vsnprintf(buffer, sizeof buffer, message, args);
     va_end(args);
+    if (len < 0) {
+        buffer[0] = 0;
+    } else if ((size_t)len >= sizeof buffer) {
+        text = (char*)malloc((size_t)len + 1);
+        if (text != NULL) {
+            va_start(args, message);
+            vsnprintf(text, (size_t)len + 1, message, args);
+            va_end(args);
+        } else {
+            text = buffer; /* the start of the message */
+        }
+    }
   
-    
-    buffer[sizeof buffer - 1] = 0;
     
     if(verification == 123){
          fmi1_cs = (fmi1_cs_t*)tmp;
          
-         fmi1_cs->callback_functions.logger(tmp, fmi1_cs->instance_name, status, category, buffer);
+         fmi1_cs->callback_functions.logger(tmp, fmi1_cs->instance_name, status, category,
+                                             "%s", text); /* prevent interpretation of message as format string */
          
     }else{
          printf("ERROR! Log forwarding failed, the instance name has been manipulated... \n");
     }
+    if (text != buffer) free(text);
 }
 
 fmiComponent fmi1_cs_instantiate_slave(fmiString instanceName, fmiString GUID, fmiString fmuLocation, fmiString mimeType, 

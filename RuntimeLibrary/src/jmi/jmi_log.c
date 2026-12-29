@@ -153,11 +153,11 @@ static void buffer_comment(buf_t *buf, const char *msg) {
 }
 
 static BOOL needs_quoting(const char *str) {
-    char c = *str;
+    unsigned char c = (unsigned char)*str; /* isdigit() and isalnum() do not take negative values */
     if (c == 0) return TRUE;
     if (isdigit(c) || c == '+' || c == '-') return TRUE;
     while (*str != 0) {
-        char c = *str;
+        c = (unsigned char)*str;
         if (!(isalnum(c) || c == '_')) return TRUE;
         ++str;
     }
@@ -434,15 +434,18 @@ static void create_log_file_if_needed(log_t *log) {
         /* Create new log file */
         jmi_callbacks_t *cb = log->jmi_callbacks;
         const char *instance_name = cb->instance_name;
-        char filename[8000];
+        size_t size;
+        char *filename;
 
-        if(instance_name && instance_name[0]) {
-            sprintf(filename, "%s_%s.xml", cb->model_name,
-                                           instance_name);
+        /* The simulator chooses the instance name, which can have any length. */
+        if(!instance_name || !instance_name[0]) instance_name = "runtime_log";
+        size = strlen(cb->model_name) + strlen(instance_name) + sizeof("_.xml");
+        filename = (char *)malloc(size);
+        if(!filename) {
+            log->options->copy_log_to_file_flag = 0;
+            return;
         }
-        else {
-            sprintf(filename, "%s_runtime_log.xml", cb->model_name);
-        }
+        snprintf(filename, size, "%s_%s.xml", cb->model_name, instance_name);
         /* TODO: 
            create_log_file_if_needed need to be called several times since the options are
            updated in fmiInitialize() and at that point copy_log_to_file_flag might be set.
@@ -460,6 +463,7 @@ static void create_log_file_if_needed(log_t *log) {
         else {
             fprintf(log->log_file, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<JMILog category=\"info\">\n");
         }
+        free(filename);
     }
 }
 

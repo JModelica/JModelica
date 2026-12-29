@@ -240,4 +240,32 @@ package BundleTests
     y = value(table, time);
     last = lastAbscissa(table);
   end Table4;
+
+  model Messages "Messages with percent signs, and longer than the buffers in the runtime"
+    function send
+      input Integer n "Number of characters of the second message";
+      output Real y;
+      external "C" y = send_messages(n) annotation (Include="
+#include <stdlib.h>
+#include <string.h>
+#include \"ModelicaUtilities.h\"
+static double send_messages(int n) {
+    char* text = (char*)malloc(n + 1);
+    memset(text, 'a', n);
+    text[n] = 0;
+    ModelicaMessage(\"Load 100%s of 5%d\");
+    ModelicaMessage(text);
+    free(text);
+    return 1;
+}");
+    end send;
+    parameter Integer n = 100000;
+    Real x(start = 0, fixed = true);
+    discrete Real y(start = 0, fixed = true);
+  equation
+    der(x) = 1;
+    when initial() then
+      y = send(n);
+    end when;
+  end Messages;
 end BundleTests;

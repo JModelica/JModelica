@@ -46,6 +46,8 @@ class Case:
     tolerance: float | None = 1e-6
     # With each of these parameters, the final values have to be the same to the last bit.
     same_with: list[dict[str, float]] = field(default_factory=list)
+    # Texts that the log has to contain, unchanged.
+    messages: list[str] = field(default_factory=list)
 
     @property
     def label(self) -> str:
@@ -105,6 +107,10 @@ CASES = [
     Case("BundleTests.InitialPre", "cs", "2.0", 1.0, {"u": (4, 1e-9), "x": (14, 1e-9), "y": (22, 1e-9)}),
     Case("BundleTests.Table", "me", "2.0", 1.5, {"y": (2.5, 1e-6)}),
     Case("BundleTests.Table4", "cs", "2.0", 1.5, {"y": (2.5, 1e-6), "last": (2.0, 1e-9)}),
+    *(Case("BundleTests.Messages", target, fmi, 1.0, {"y": (1.0, 0)},
+           # FMPy shortens long messages.
+           messages=["Load 100%s of 5%d", "a" * 500])
+      for target, fmi in (("me", "2.0"), ("cs", "2.0"), ("cs", "1.0"))),
     # The filter's DC gain is one half. By 60 s the step response has settled.
     Case("Modelica.Electrical.Analog.Examples.CauerLowPassAnalog", "cs", "2.0", 60.0,
          {"C5.v": (0.5, 0.02)}, files=[]),
@@ -162,7 +168,7 @@ def simulate(fmu: Path, case: Case) -> dict[str, float]:
     previous_hook = sys.unraisablehook
     sys.unraisablehook = lambda u: swallowed.append(str(u.exc_value))
     try:
-        result = run_simulation(simulate_fmu, fmu, case)
+        result, log = run_simulation(simulate_fmu, fmu, case)
     finally:
         sys.unraisablehook = previous_hook
     if swallowed:
@@ -172,6 +178,11 @@ def simulate(fmu: Path, case: Case) -> dict[str, float]:
         )
     if abs(result["time"][-1] - case.stop_time) > 1e-6:
         raise RuntimeError(f"simulation stopped early, at t={result['time'][-1]}")
+    missing = [text for text in case.messages if text not in log]
+    # FMPy formats messages with a C library that it does not have for every platform. Without it,
+    # there is only the format string of the runtime, and the check is that the FMU does not crash.
+    if missing and set(log.split("\n")) != {"%s"}:
+        raise RuntimeError(f"not in the log: {', '.join(text[:40] for text in missing)}")
     return {name: float(result[name][-1]) for name in case.expected}
 
 
@@ -183,7 +194,10 @@ def run_simulation(simulate_fmu, fmu: Path, case: Case):
         # output, and needs small ones to stay within the same tolerances.
         # Co-Simulation FMUs have their own solver.
         options = {"solver": "Euler", "step_size": 1e-4, "output_interval": 1e-4}
-    return simulate_fmu(
+    log: list[str] = []
+    if case.messages:
+        options |= {"debug_logging": True, "logger": lambda *args: log.append(args[-1].decode())}
+    result = simulate_fmu(
         str(fmu),
         **options,
         stop_time=case.stop_time,
@@ -195,6 +209,7 @@ def run_simulation(simulate_fmu, fmu: Path, case: Case):
         # stop time, the FMU rejects that, as the FMI standard says it should.
         set_stop_time=case.target == "cs",
     )
+    return result, "\n".join(log)
 
 
 # Functions of a simulator that has its own version of the libraries an FMU contains.

@@ -1,3 +1,11 @@
+Next version
+------------
+*   [FIXED] A Co-Simulation FMU for FMI 1.0 no longer crashes if a log message has more than 50000 characters, and percent signs in messages reach the simulator unchanged.
+*   [FIXED] A long instance name no longer crashes an FMU that copies its log to a file.
+*   [FIXED] On Linux, an FMU always uses its own SUNDIALS, LAPACK and runtime functions. If the simulator had functions with the same names, the FMU called those.
+*   [FIXED] On arm64, the solvers and the tables compute without fused multiply-add instructions, as the rest of the runtime and as on x86-64.
+*   [CHANGE] The equations of a model are compiled with optimization, as its functions were before. The new default of cc_extra_flags_applies_to is 'all'. The results are the same. Compiling a large model can take longer; the value 'functions' is the old behaviour.
+
 2.17.1 (December 2026): Optimica with CasADi 3, and a smaller repository
 ------------------------------------------------------------------------
 *   The version 2.17.0 was tagged, but not released. Its solver for Optimica gave wrong results for some problems.

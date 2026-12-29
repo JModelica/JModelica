@@ -18,6 +18,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import ctypes
 import math
 import os
 import platform
@@ -209,6 +210,30 @@ def run_simulation(simulate_fmu, fmu: Path, case: Case):
     return result, "\n".join(log)
 
 
+# Functions of a simulator that has its own version of the libraries an FMU contains.
+HOST_LIBRARY = '''
+#include <stdio.h>
+#include <stdlib.h>
+#define HOST(name) int name(void) { fputs("The FMU calls " #name " of the simulator\\n", stderr); _Exit(1); }
+HOST(CVode) HOST(CVodeCreate) HOST(KINSol) HOST(KINCreate) HOST(dgetrf_) HOST(dgetrs_) HOST(dgemm_)
+'''
+
+
+def check_symbols(home: Path) -> list[str]:
+    """Simulate an FMU in a process that has functions with the same names as those in the FMU."""
+    case = next(case for case in CASES if case.model == "BundleTests.NonlinearLoop")
+    with tempfile.TemporaryDirectory() as tmp:
+        source, library = Path(tmp, "host.c"), Path(tmp, "libhost.so")
+        source.write_text(HOST_LIBRARY)
+        subprocess.run(["gcc", "-shared", "-fPIC", "-o", library, source], check=True)
+        (Path(tmp) / "fmu").mkdir()
+        fmu = compile_fmu(home, case, Path(tmp) / "fmu")
+        # In another process, because this cannot be undone, and ends the process if it goes wrong.
+        result = subprocess.run([sys.executable, __file__, "--host-library", library, "-k", case.label, fmu],
+                                capture_output=True, text=True, check=False)
+    return [] if result.returncode == 0 else [f"exit code {result.returncode}", result.stdout + result.stderr]
+
+
 def check(home: Path, case: Case) -> list[str]:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         fmu = compile_fmu(home, case, Path(tmp))
@@ -232,25 +257,36 @@ def main() -> int:
     parser.add_argument("home", type=Path, help="the unpacked bundle")
     parser.add_argument("-k", metavar="TEXT", default="",
                         help="only run the cases whose label contains TEXT")
+    parser.add_argument("--host-library", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     home = args.home.resolve()
 
     cases = [case for case in CASES if args.k in case.label]
-    if not cases:
+    if args.host_library:
+        ctypes.CDLL(str(args.host_library), mode=ctypes.RTLD_GLOBAL)
+        print(simulate(home, cases[0]))
+        return 0
+
+    checks = [(case.label, lambda case=case: check(home, case)) for case in cases]
+    # The other systems look for a function in the library that it was linked with.
+    label = "FMU in a simulator with its own SUNDIALS and LAPACK"
+    if platform.system() == "Linux" and args.k in label:
+        checks.append((label, lambda: check_symbols(home)))
+    if not checks:
         parser.error(f"no case matches {args.k!r}")
 
     failed = 0
-    for case in cases:
+    for label, run in checks:
         try:
-            problems = check(home, case)
+            problems = run()
         except Exception as error:  # noqa: BLE001 - report it and go on
             problems = [f"{type(error).__name__}: {error}"]
-        print(f"{'FAIL' if problems else 'ok  '} {case.label}", flush=True)
+        print(f"{'FAIL' if problems else 'ok  '} {label}", flush=True)
         for problem in problems:
             print(f"     {problem}", flush=True)
         failed += bool(problems)
 
-    print(f"\n{len(cases) - failed} of {len(cases)} passed")
+    print(f"\n{len(checks) - failed} of {len(checks)} passed")
     return 1 if failed else 0
 
 

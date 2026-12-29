@@ -62,6 +62,11 @@ if(NOT MSVC)
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(i.86|x86|x86_64|amd64|AMD64)$")
         set(JMI_C_FLAGS "${JMI_C_FLAGS} -msse2 -mfpmath=sse")
     endif()
+    # Stop at a write past the end of an array on the stack, instead of going on with wrong data. Not for Windows,
+    # where the function that this calls is not in every version of MinGW-w64.
+    if(NOT WIN32)
+        set(JMI_C_FLAGS "${JMI_C_FLAGS} -fstack-protector-strong")
+    endif()
     if(JMODELICA_WERROR)
         set(JMI_C_FLAGS "${JMI_C_FLAGS} -Werror")
     endif()

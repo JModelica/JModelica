@@ -309,7 +309,10 @@ if (${BUILD_MSL_EXTERNAL_LIBS})
         target_compile_definitions(zlib PRIVATE fdopen=fdopen)
     endif()
     if(NOT MSVC)
-        set_target_properties(ModelicaStandardTables PROPERTIES COMPILE_FLAGS "-Wall -g")
+        # As in JMI_C_FLAGS: without it, arm64 gets other results than x86_64.
+        foreach(target ModelicaExternalC ModelicaStandardTables ModelicaIO ModelicaMatIO)
+            target_compile_options(${target} PRIVATE -ffp-contract=off)
+        endforeach()
     endif()
 
     #Install the libraries

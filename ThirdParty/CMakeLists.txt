@@ -118,6 +118,11 @@ install(FILES "${CMINPACK_SRC}/cminpack.h" "${CMINPACK_SRC}/minpack.h"
 install(FILES "${CMINPACK_SRC}/CopyrightMINPACK.txt"
         DESTINATION "${JM_THIRDPARTY_PREFIX}/Minpack")
 
+# As in the runtime: without it, arm64 gets other results than x86_64.
+foreach(target sundials_nvecserial sundials_kinsol sundials_cvode cminpack)
+    target_compile_options(${target} PRIVATE -ffp-contract=off)
+endforeach()
+
 # --- Reference BLAS and LAPACK -----------------------------------------------
 #
 # The reference implementation on purpose: it has no processor-specific kernels,

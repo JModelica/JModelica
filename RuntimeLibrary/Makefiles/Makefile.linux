@@ -109,7 +109,10 @@ endif
 # takes the same solver steps on every architecture.
 CFLAGS = -std=gnu11 -fPIC -ffp-contract=off $(ARCH_CFLAGS)
 
-SHARED_LDFLAGS = -shared -Wl,-rpath,'$$ORIGIN',--no-undefined -pthread
+# -Bsymbolic: the FMU uses its own solvers. Otherwise, the dynamic linker takes a function such as CVode or dgetrf_
+# from the simulator, if that has one with the same name.
+# relro and now: the addresses of functions from other libraries are read-only when the FMU runs.
+SHARED_LDFLAGS = -shared -Wl,-rpath,'$$ORIGIN',--no-undefined,-Bsymbolic,-z,relro,-z,now -pthread
 
 # Directories with header files
 JMI_INC_DIR = ${JMODELICA_HOME}/include

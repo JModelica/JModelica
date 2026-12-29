@@ -516,10 +516,10 @@
                 <entry>
                   <literal>string</literal>
                   /
-                  <literal>&apos;functions&apos;</literal>
+                  <literal>&apos;all&apos;</literal>
                 </entry>
                 <entry>
-                Parts of c-code to compile with extra compiler flags specified by <literal>ccompiler_extra_flags</literal>
+                Parts of c-code to compile with extra compiler flags specified by <literal>cc_extra_flags</literal>. With <literal>functions</literal>, the equations are compiled without optimization, which can save time for large models, but makes them slower.
                 </entry>
               </row>
               <row>

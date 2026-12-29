@@ -434,11 +434,12 @@ INTEGER max_n_proc compiler uncommon 4
 "The maximum number of processes used during c-code compilation."
 
 ********************************************************************************
-STRING cc_extra_flags_applies_to compiler uncommon "functions"
+STRING cc_extra_flags_applies_to compiler uncommon "all"
 "none" "functions" "all"
 
 "Parts of c-code to compile with extra compiler flags specified by 
-ccompiler_extra_flags"
+cc_extra_flags. With 'functions', the equations are compiled without
+optimization, which can save time for large models, but makes them slower."
 
 ********************************************************************************
 STRING cc_extra_flags compiler uncommon ":O1"

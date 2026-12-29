@@ -39,6 +39,7 @@ from pyjmi.optimization.fmux_casadi import (
     FmuxVariable,
     OptimizationResult,
     _Evaluator,
+    _flatten,
     _local,
     _qualified_name,
     _tag,
@@ -57,6 +58,16 @@ def _import_casadi():
             "pyjmi.casadi_interface requires CasADi 3 (`pip install casadi`)."
         ) from exc
     return casadi
+
+
+# Attributes of a variable, and the fields of FmuxVariable that hold them.
+_ATTRIBUTE_FIELDS = (
+    ("min", "min"),
+    ("max", "max"),
+    ("start", "start"),
+    ("initialGuess", "initial_guess"),
+    ("nominal", "nominal"),
+)
 
 
 def _to_float(val: Any) -> float:
@@ -369,13 +380,23 @@ class Model:
         self._dae_equations: list[Equation] = []
         self._initial_equations: list[Equation] = []
         self._param_values: dict[str, float] = {}
+        self._loaded_state: list[Any] = []
         if fmux_problem is not None:
             self._load_fmux_problem(fmux_problem)
+            self._loaded_state = self._symbolic_state()
 
     @classmethod
     def from_fmux(cls, fmux: str | os.PathLike[str] | FmuxProblem) -> "Model":
         prob = fmux if isinstance(fmux, FmuxProblem) else load_fmux(fmux)
         return cls(prob)
+
+    def _symbolic_state(self) -> list[Any]:
+        """The symbolic objects that :meth:`OptimizationProblem.optimize` does not read."""
+        return [
+            side
+            for eq in (*self._dae_equations, *self._initial_equations)
+            for side in (eq.getLhs(), eq.getRhs())
+        ]
 
     def _classify_variable(self, fvar: FmuxVariable, has_binding: bool) -> str:
         if fvar.var_type == "Real":
@@ -534,8 +555,11 @@ class Model:
                     out_args = eq_el.findall(_tag(EQU_NS, "OutputArgument"))
                     for out_arg, res in zip(out_args, results):
                         if out_arg.find(_tag(EQU_NS, "EmptyOutputArgument")) is None and len(out_arg) > 0:
-                            lhs = sym_eval.eval(out_arg[0])
-                            target_list.append(Equation(ca.MX(lhs), ca.MX(res)))
+                            lhs, rhs = _flatten(sym_eval.eval(out_arg[0])), _flatten(res)
+                            if len(lhs) != len(rhs):
+                                raise ValueError("The result of a function has another size than its left-hand side.")
+                            for left, right in zip(lhs, rhs):
+                                target_list.append(Equation(ca.MX(left), ca.MX(right)))
                 else:
                     res = sym_eval.eval(eq_el)
                     target_list.append(Equation(ca.MX(res), ca.MX(0.0)))
@@ -614,8 +638,15 @@ class Model:
         problem = self._fmux_problem
         aliases = problem.canonical_aliases()
         param_env: dict[str, Any] = {}
+        pending = {
+            name: expr
+            for name, expr in problem.binding_equations.items()
+            if not (self._variables.get(name) is not None and self._variables[name].getAttribute("free"))
+        }
         for var in self._variables.values():
             if var.isAlias() or var.getVariability() not in (Variable.PARAMETER, Variable.CONSTANT):
+                continue
+            if var.getName() in pending:
                 continue
             if var.hasAttributeSet("evaluatedBindingExpression"):
                 val = var.getAttribute("evaluatedBindingExpression")
@@ -626,16 +657,10 @@ class Model:
                 if isinstance(val, (int, float, bool)):
                     param_env[var.getName()] = float(val)
 
-        if "startTime" not in param_env:
-            param_env["startTime"] = float(problem.start_time.value)
-        if "finalTime" not in param_env:
-            param_env["finalTime"] = float(problem.final_time.value)
+        for name, interval in (("startTime", problem.start_time), ("finalTime", problem.final_time)):
+            if name not in pending:
+                param_env.setdefault(name, float(interval.value))
 
-        pending = {
-            name: expr
-            for name, expr in problem.binding_equations.items()
-            if not (self._variables.get(name) is not None and self._variables[name].getAttribute("free"))
-        }
         ev = _Evaluator(self._ca, problem, aliases, env=param_env, der_env={})
         for _ in range(len(pending) + 1):
             if not pending:
@@ -661,6 +686,22 @@ class Model:
             if var is not None:
                 var.setAttribute("evaluatedBindingExpression", float(val))
 
+        # Attributes that are expressions in parameters, unless they have been replaced.
+        for name, fvar in problem.variables.items():
+            var = self._variables.get(name)
+            for attr, field_name in _ATTRIBUTE_FIELDS:
+                if var is None or attr not in fvar.attribute_expressions:
+                    continue
+                old = var.getAttribute(attr)
+                if isinstance(old, self._ca.MX) or old != getattr(fvar, field_name):
+                    continue
+                try:
+                    val = float(self._ca.evalf(self._ca.MX(ev.eval(fvar.attribute_expressions[attr]))))
+                except Exception:
+                    continue  # depends on a free parameter
+                var.setAttribute(attr, val)
+                setattr(fvar, field_name, val)
+
     def evaluateExpression(self, expr: Any) -> Any:
         if expr is None:
             return None
@@ -682,29 +723,45 @@ class Model:
         if var is None:
             raise KeyError(f"Unknown variable: {name}")
         if var.getVariability() in (Variable.PARAMETER, Variable.CONSTANT):
-            return self.get_attr(var, "_value")
+            value = self.get_attr(var.getModelVariable(), "_value")
+            return -value if var.isNegated() else value
         return self.get_attr(var, "start")
 
     def set(self, name: str, value: Any) -> None:
+        """
+        Set the value of a parameter. Parameters that depend on it follow.
+
+        The value of a free parameter is its initial guess.
+        """
         var = self.getVariable(name)
         if var is None:
             raise KeyError(f"Unknown variable: {name}")
-        fval = float(value)
-        if var.getVariability() in (Variable.PARAMETER, Variable.CONSTANT):
-            var.setAttribute("evaluatedBindingExpression", fval)
-            var.setAttribute("bindingExpression", fval)
-            var.setAttribute("start", fval)
-            self._param_values[name] = fval
-            if self._fmux_problem is not None and name in self._fmux_problem.variables:
-                self._fmux_problem.variables[name].start = fval
-                self._fmux_problem.binding_equations.pop(name, None)
-            self.calculateValuesForDependentParameters()
-        else:
-            var.setAttribute("start", fval)
+        if var.getVariability() != Variable.PARAMETER:
+            raise ValueError(
+                f"{name} is not a parameter. The initial value of a state comes from the "
+                "initial equations: give it a parameter as start value and set that. For the "
+                "initial guess, use getVariable(name).setAttribute('initialGuess', value)."
+            )
+        fval = -float(value) if var.isNegated() else float(value)
+        var = var.getModelVariable()
+        name = var.getName()
+        var.setAttribute("start", fval)
+        fvar = self._fmux_problem.variables.get(name) if self._fmux_problem is not None else None
+        if fvar is not None:
+            fvar.start = fval
+            fvar.attribute_expressions.pop("start", None)
+        if var.getAttribute("free"):
             var.setAttribute("initialGuess", fval)
-            if self._fmux_problem is not None and name in self._fmux_problem.variables:
-                self._fmux_problem.variables[name].start = fval
-                self._fmux_problem.variables[name].initial_guess = fval
+            if fvar is not None:
+                fvar.initial_guess = fval
+                fvar.attribute_expressions.pop("initialGuess", None)
+            return
+        var.setAttribute("evaluatedBindingExpression", fval)
+        var.setAttribute("bindingExpression", fval)
+        self._param_values[name] = fval
+        if self._fmux_problem is not None:
+            self._fmux_problem.binding_equations.pop(name, None)
+        self.calculateValuesForDependentParameters()
 
     def get_attr(self, var: Variable, attr: str) -> Any:
         """Get the value of an attribute on ``var``."""
@@ -822,7 +879,9 @@ class OptimizationProblem(Model):
         self._timed_variables: list[TimedVariable] = []
         self._normalized_time: bool = False
         super().__init__(fmux_problem)
-        if fmux_problem is None:
+        if fmux_problem is not None:
+            self._loaded_times = [self._start_time, self._final_time]
+        else:
             self._start_time = self._ca.MX(0.0)
             self._final_time = self._ca.MX(1.0)
             self._objective = self._ca.MX(0.0)
@@ -876,21 +935,62 @@ class OptimizationProblem(Model):
             for c in problem.point_constraints
         ]
 
+    def _symbolic_state(self) -> list[Any]:
+        return [
+            *super()._symbolic_state(),
+            self._objective,
+            self._objective_integrand,
+            *[
+                part
+                for c in (*self._path_constraints, *self._point_constraints)
+                for part in (c.getLhs(), c.getRhs(), c.getType())
+            ],
+        ]
+
+    def calculateValuesForDependentParameters(self) -> None:
+        super().calculateValuesForDependentParameters()
+        problem = self._fmux_problem
+        if problem is None:
+            return
+        # The start and final time can depend on parameters.
+        for name, interval, field_name in (
+            ("startTime", problem.start_time, "_start_time"),
+            ("finalTime", problem.final_time, "_final_time"),
+        ):
+            if not interval.free and name in self._param_values:
+                interval.value = self._param_values[name]
+                setattr(self, field_name, self._ca.MX(interval.value))
+        self._loaded_times = [self._start_time, self._final_time]
+
+    def _set_time(self, name: str, value: Any) -> None:
+        field_name, interval_name = (
+            ("_start_time", "start_time") if name == "startTime" else ("_final_time", "final_time")
+        )
+        expr = value if isinstance(value, self._ca.MX) else self._ca.MX(value)
+        if self._fmux_problem is None or self._ca.symvar(expr):
+            setattr(self, field_name, expr)
+            return
+        interval = getattr(self._fmux_problem, interval_name)
+        if interval.free:
+            raise ValueError(f"{name} is free. Change its min, max or initialGuess attribute instead.")
+        interval.value = float(self._ca.evalf(expr))
+        if self.getVariable(name) is not None:
+            self.set(name, interval.value)
+        else:
+            self._param_values[name] = interval.value
+            self.calculateValuesForDependentParameters()
+
     def getStartTime(self) -> Any:
         return self._start_time
 
     def setStartTime(self, start_time: Any) -> None:
-        self._start_time = self._ca.MX(start_time) if not isinstance(start_time, self._ca.MX) else start_time
-        if self._fmux_problem is not None and isinstance(start_time, (int, float)):
-            self._fmux_problem.start_time.value = float(start_time)
+        self._set_time("startTime", start_time)
 
     def getFinalTime(self) -> Any:
         return self._final_time
 
     def setFinalTime(self, final_time: Any) -> None:
-        self._final_time = self._ca.MX(final_time) if not isinstance(final_time, self._ca.MX) else final_time
-        if self._fmux_problem is not None and isinstance(final_time, (int, float)):
-            self._fmux_problem.final_time.value = float(final_time)
+        self._set_time("finalTime", final_time)
 
     def getObjective(self) -> Any:
         return self._objective
@@ -949,24 +1049,35 @@ class OptimizationProblem(Model):
     def _sync_fmux_attributes(self) -> FmuxProblem:
         if self._fmux_problem is None:
             raise RuntimeError("OptimizationProblem was not loaded from an FMUX problem.")
+        now = [*self._symbolic_state(), self._start_time, self._final_time]
+        loaded = [*self._loaded_state, *self._loaded_times]
+        if len(now) != len(loaded) or any(a is not b for a, b in zip(now, loaded)):
+            raise NotImplementedError(
+                "optimize() solves the problem as it was compiled, with changed parameters and "
+                "attributes. It does not support a changed objective, equations or constraints, or "
+                "a start or final time that is an expression. Change them in the Optimica code."
+            )
         prob = copy.deepcopy(self._fmux_problem)
         for name, fvar in prob.variables.items():
             var = self._variables.get(name)
             if var is None:
                 continue
-            for attr_name, field_name in (
-                ("min", "min"),
-                ("max", "max"),
-                ("start", "start"),
-                ("initialGuess", "initial_guess"),
-                ("nominal", "nominal"),
-            ):
+            for attr_name, field_name in _ATTRIBUTE_FIELDS:
                 val = var.getAttribute(attr_name)
-                if isinstance(val, (int, float)):
-                    setattr(fvar, field_name, float(val))
+                if attr_name == "nominal":
+                    continue  # not used
+                if val is not None and not isinstance(val, (int, float)):
+                    raise NotImplementedError(f"The attribute {attr_name} of {name} must be a number.")
+                if val == getattr(fvar, field_name):
+                    continue
+                setattr(fvar, field_name, None if val is None else float(val))
+                fvar.attribute_expressions.pop(attr_name, None)
             free_val = var.getAttribute("free")
-            if isinstance(free_val, bool):
+            if isinstance(free_val, bool) and free_val != fvar.free:
                 fvar.free = free_val
+                if free_val:
+                    # No longer given by its binding equation.
+                    prob.binding_equations.pop(name, None)
         return prob
 
     def optimize(
@@ -976,6 +1087,10 @@ class OptimizationProblem(Model):
     ) -> OptimizationResult:
         """
         Solve the optimization problem by direct collocation with CasADi 3 and IPOPT.
+
+        The problem is the compiled one, with the current values of parameters and
+        attributes. If the objective, equations or constraints have been changed in
+        Python, a NotImplementedError is raised.
         """
         if algorithm != "LocalDAECollocationAlg":
             raise ValueError("LocalDAECollocationAlg is the only supported algorithm.")
@@ -983,7 +1098,10 @@ class OptimizationProblem(Model):
         if options:
             opts.update(options)
         discr = str(opts.get("scheme", opts.get("discr", "radau"))).lower()
-        scheme = "legendre" if discr in ("lg", "legendre") else "radau"
+        schemes = {"lgr": "radau", "radau": "radau", "lg": "legendre", "legendre": "legendre"}
+        if discr not in schemes:
+            raise ValueError(f"Unknown discretization {discr!r}. Use 'LGR' (Radau) or 'LG' (Gauss).")
+        scheme = schemes[discr]
         ipopt_opts = opts.get("ipopt_options", opts.get("IPOPT_options"))
         prob = self._sync_fmux_attributes()
         return solve_collocation(

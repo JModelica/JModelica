@@ -7,7 +7,9 @@
 *   [FIXED] FMUX XML export now writes free interval times and timed variable instants, preserves symbolic variable attribute expressions, and repairs function algorithms, records, local arrays, globals, and XML escaping.
 *   [NEW] Releases attach an offline source archive (jmodelica-<version>-source.tar.gz) bundling the repository with the verified third-party numerical archives under third-party-archives/ so the C runtime can be built without network access.
 *   [CHANGE] Vendored third-party numerical archives (SUNDIALS, CMinpack, BLAS/LAPACK, MSL C sources), Java build tools, legacy Autotools/Ant build files, unused third-party libraries, and the legacy C++/JCC CasADiInterface bridge were removed from git; CMake and Gradle fetch and SHA-256-verify build dependencies on demand.
-*   [CHANGE] Bundle CI verifies Optimica compilation and CasADi 3 + IPOPT optimization on every platform, and compiler CI builds with Amazon Corretto 21.
+*   [CHANGE] Bundle CI verifies Optimica compilation and CasADi 3 + IPOPT optimization on Linux and Windows, and on macOS if GitHub has a Mac for it. Compiler CI builds with Amazon Corretto 21.
+*   [CHANGE] OptimizationProblem.optimize solves the compiled problem with the current values of parameters and attributes. A changed objective, equation or constraint raises an error.
+*   [FIXED] The archives and wheels contain the texts of the CPL and the GPL.
 
 2.16.0 (December 2026): Clocks, and faster FMUs
 -----------------------------------------------

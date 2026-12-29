@@ -117,6 +117,7 @@ class FmuxFunctionVar:
     var_type: str
     kind: str  # "output", "input", "protected"
     binding: ET.Element | None = None
+    size: list[ET.Element] = field(default_factory=list)
 
 
 @dataclass
@@ -194,6 +195,16 @@ class FmuxProblem:
             and v.var_type == "Real"
         ]
 
+    def _is_bound(self, var: FmuxVariable) -> bool:
+        """
+        True if a parameter is given by its binding equation.
+
+        A finalTime that is given by a free parameter is itself marked as free.
+        """
+        return var.name in self.binding_equations and (
+            not var.free or var.category == "dependentParameter"
+        )
+
     def free_parameters(self) -> list[FmuxVariable]:
         return [
             v
@@ -202,6 +213,7 @@ class FmuxProblem:
             and v.variability == "parameter"
             and v.free
             and v.var_type == "Real"
+            and not self._is_bound(v)
         ]
 
     def fixed_parameters(self) -> list[FmuxVariable]:
@@ -210,7 +222,7 @@ class FmuxProblem:
             for v in self.variables.values()
             if v.alias == "noAlias"
             and v.variability in ("parameter", "constant")
-            and not v.free
+            and (not v.free or self._is_bound(v))
         ]
 
 
@@ -378,6 +390,10 @@ def parse_model_description(root: ET.Element) -> FmuxProblem:
         path_constraints = _parse_constraints("PathConstraints")
         point_constraints = _parse_constraints("PointConstraints")
 
+    for name, interval in (("startTime", start_time), ("finalTime", final_time)):
+        if name in variables and variables[name].free:
+            interval.free = True
+
     functions: dict[str, FmuxFunction] = {}
     fn_list = root.find(_tag(FUN_NS, "FunctionsList"))
     if fn_list is not None:
@@ -395,12 +411,14 @@ def parse_model_description(root: ET.Element) -> FmuxProblem:
                         continue
                     b_el = fv.find(_tag(FUN_NS, "BindingExpression"))
                     binding = b_el[0] if (b_el is not None and len(b_el) > 0) else None
+                    s_el = fv.find(_tag(FUN_NS, "Size"))
                     out.append(
                         FmuxFunctionVar(
                             name=_qualified_name(n_el),
                             var_type=fv.attrib.get("type", "Real"),
                             kind=kind,
                             binding=binding,
+                            size=list(s_el) if s_el is not None else [],
                         )
                     )
                 return out
@@ -502,6 +520,33 @@ class _Evaluator:
                 return -val if sign < 0 else val
         raise KeyError(f"Unresolved FMUX identifier: {name}")
 
+    def _indices(self, subs_el: ET.Element, env: dict[str, Any]) -> list[int]:
+        return [
+            int(round(float(self.eval(idx[0], env))))
+            for idx in subs_el.findall(_tag(EXP_NS, "IndexExpression"))
+        ]
+
+    def _assign(self, target: ET.Element, value: Any, scope: dict[str, Any]) -> None:
+        """Assign to a variable or an array element in the scope of a function."""
+        name = _qualified_name(target)
+        parts = target.findall(_tag(EXP_NS, "QualifiedNamePart"))
+        subs_el = parts[-1].find(_tag(EXP_NS, "ArraySubscripts")) if parts else None
+        if subs_el is None:
+            scope[name] = value
+            return
+
+        def replaced(array: Any, indices: list[int]) -> Any:
+            if not indices:
+                return value
+            if not isinstance(array, (list, tuple)) or not 1 <= indices[0] <= len(array):
+                raise IndexError(f"Index {indices[0]} of {name} is outside the array")
+            # A copy: other scopes can hold the same list.
+            changed = list(array)
+            changed[indices[0] - 1] = replaced(array[indices[0] - 1], indices[1:])
+            return changed
+
+        scope[name] = replaced(scope.get(name), self._indices(subs_el, scope))
+
     def eval(self, elem: ET.Element, local_env: dict[str, Any] | None = None) -> Any:
         ca = self.ca
         env = self.env if local_env is None else local_env
@@ -523,13 +568,12 @@ class _Evaluator:
             # Check for array subscripts on the last part (1-based Modelica index).
             if parts and parts[-1].find(_tag(EXP_NS, "ArraySubscripts")) is not None:
                 subs_el = parts[-1].find(_tag(EXP_NS, "ArraySubscripts"))
-                indices = [
-                    int(round(float(self.eval(idx[0], env))))
-                    for idx in subs_el.findall(_tag(EXP_NS, "IndexExpression"))
-                ]
+                indices = self._indices(subs_el, env)
                 if name in env and isinstance(env[name], (list, tuple)):
                     val = env[name]
                     for idx in indices:
+                        if not 1 <= idx <= len(val):
+                            raise IndexError(f"Index {idx} of {name} is outside 1:{len(val)}")
                         val = val[idx - 1]
                     return val
                 subscripted = f"{name}[{','.join(str(i) for i in indices)}]"
@@ -663,11 +707,18 @@ class _Evaluator:
         scope: dict[str, Any] = dict(env)
         for inp, val in zip(fn.inputs, arg_vals):
             scope[inp.name] = val
+        for inp in fn.inputs[len(arg_vals):]:
+            if inp.binding is None:
+                raise ValueError(f"Function {fn_name} needs a value for {inp.name}")
+            scope[inp.name] = self.eval(inp.binding, scope)
         for var in (*fn.outputs, *fn.protected):
             if var.binding is not None:
                 scope[var.name] = self.eval(var.binding, scope)
             else:
-                scope[var.name] = 0.0
+                value: Any = 0.0
+                for size in reversed(var.size):
+                    value = [value] * int(round(float(self.eval(size, scope))))
+                scope[var.name] = value
 
         if fn.algorithm is not None:
             self._exec_statements(list(fn.algorithm), scope)
@@ -680,16 +731,15 @@ class _Evaluator:
             if kind == "Return":
                 return True
             if kind == "Assign":
-                lhs = _qualified_name(stmt[0])
                 expr = stmt.find(_tag(FUN_NS, "Expression"))[0]
-                scope[lhs] = self.eval(expr, scope)
+                self._assign(stmt[0], self.eval(expr, scope), scope)
             elif kind == "FunctionCallStatement":
                 call_el = stmt.find(_tag(EXP_NS, "FunctionCall"))
                 results = self.eval_function_call(call_el, scope)
                 out_args = stmt.findall(_tag(FUN_NS, "OutputArgument"))
                 for out_arg, res in zip(out_args, results):
                     if out_arg.find(_tag(FUN_NS, "EmptyOutputArgument")) is None and len(out_arg) > 0:
-                        scope[_qualified_name(out_arg[0])] = res
+                        self._assign(out_arg[0], res, scope)
             elif kind == "For":
                 idx_el = stmt.find(_tag(FUN_NS, "Index"))
                 iter_var = _qualified_name(idx_el.find(_tag(FUN_NS, "IterationVariable")))
@@ -707,6 +757,11 @@ class _Evaluator:
                     if self._exec_statements(body, scope):
                         return True
             elif kind == "If":
+                # The compiler does not accept if-statements for this target yet.
+                if stmt.find(_tag(FUN_NS, "ElseIf")) is not None:
+                    raise NotImplementedError("elseif in an if-statement of a function")
+                if any(_local(part.tag) == "Return" for part in stmt.iter()):
+                    raise NotImplementedError("return inside an if-statement of a function")
                 cond = self.eval(stmt.find(_tag(FUN_NS, "Condition"))[0], scope)
                 then_scope = dict(scope)
                 self._exec_statements(list(stmt.find(_tag(FUN_NS, "Statements"))), then_scope)
@@ -724,6 +779,35 @@ class _Evaluator:
         return False
 
 
+def _number(ca: Any, value: Any) -> float | None:
+    """Return ``value`` as a float, or None if it depends on a decision variable."""
+    if isinstance(value, (bool, int, float)):
+        return float(value)
+    if isinstance(value, ca.DM):
+        return float(value)
+    if isinstance(value, ca.MX) and not ca.symvar(value):
+        return float(ca.evalf(value))
+    return None
+
+
+def _flatten(value: Any) -> list[Any]:
+    if isinstance(value, (list, tuple)):
+        return [item for part in value for item in _flatten(part)]
+    return [value]
+
+
+def _lagrange_basis(nodes: list[float], at: float) -> list[float]:
+    """Values at ``at`` of the polynomials that are 1 at one node and 0 at the others."""
+    basis = []
+    for i, node in enumerate(nodes):
+        value = 1.0
+        for j, other in enumerate(nodes):
+            if j != i:
+                value *= (at - other) / (node - other)
+        basis.append(value)
+    return basis
+
+
 def solve_collocation(
     problem: FmuxProblem,
     *,
@@ -732,8 +816,21 @@ def solve_collocation(
     scheme: str = "radau",
     ipopt_options: dict[str, Any] | None = None,
 ) -> OptimizationResult:
-    """Solve an ``FmuxProblem`` by direct orthogonal collocation using CasADi 3 and IPOPT."""
+    """
+    Solve an ``FmuxProblem`` by direct orthogonal collocation using CasADi 3 and IPOPT.
+
+    ``scheme`` is "radau" or "legendre". The equations and path constraints hold at
+    the collocation points, at the start time and at the final time. Inputs are
+    polynomials in each element, so their value at the start time follows from the
+    collocation points of the first element. A time point inside the interval is
+    evaluated on the polynomial of its element.
+    """
     ca, np = _import_casadi()
+
+    if scheme not in ("radau", "legendre"):
+        raise ValueError(f"Unknown collocation scheme {scheme!r}. Use 'radau' or 'legendre'.")
+    if n_e < 1 or n_cp < 1:
+        raise ValueError("n_e and n_cp must be at least 1.")
 
     aliases = problem.canonical_aliases()
     states = problem.states()
@@ -741,103 +838,23 @@ def solve_collocation(
     inputs = problem.inputs()
     free_params = problem.free_parameters()
     fixed_params = problem.fixed_parameters()
+    state_names = {v.name for v in states}
 
-    # Build symbolic NLP decision vector and resolve fixed parameters.
+    # Decision variables of the NLP. A point is a dict from variable name to index.
     w_syms: list[Any] = []
     w0: list[float] = []
     lbw: list[float] = []
     ubw: list[float] = []
 
-    def add_var(name: str, guess: float, lo: float | None, hi: float | None) -> Any:
-        sym = ca.MX.sym(name)
-        w_syms.append(sym)
+    def add_var(name: str, guess: float) -> int:
+        w_syms.append(ca.MX.sym(name))
         w0.append(float(guess))
-        lbw.append(-math.inf if lo is None else float(lo))
-        ubw.append(math.inf if hi is None else float(hi))
-        return sym
+        lbw.append(-math.inf)
+        ubw.append(math.inf)
+        return len(w_syms) - 1
 
-    param_env: dict[str, Any] = {}
-    free_param_syms: dict[str, Any] = {}
-    for vp in free_params:
-        sym = add_var(vp.name, vp.guess, vp.min, vp.max)
-        param_env[vp.name] = sym
-        free_param_syms[vp.name] = sym
-
-    # Seed independent fixed parameters from start values, then evaluate binding equations.
-    for vp in fixed_params:
-        if vp.start is not None:
-            param_env[vp.name] = vp.start
-        elif vp.name == "startTime":
-            param_env[vp.name] = problem.start_time.value
-        elif vp.name == "finalTime":
-            param_env[vp.name] = problem.final_time.value
-
-    pending = {
-        name: expr
-        for name, expr in problem.binding_equations.items()
-        if name not in free_param_syms
-    }
-    param_eval = _Evaluator(ca, problem, aliases, env=param_env, der_env={})
-    for _ in range(len(pending) + 1):
-        if not pending:
-            break
-        progressed = False
-        for name in list(pending.keys()):
-            try:
-                param_env[name] = param_eval.eval(pending[name])
-                del pending[name]
-                progressed = True
-            except KeyError:
-                continue
-        if not progressed:
-            break
-
-    # Horizon bounds (symbolic when startTime or finalTime is free).
-    t0_sym = param_env.get("startTime", problem.start_time.value)
-    tf_sym = param_env.get("finalTime", problem.final_time.value)
-    horizon_sym = tf_sym - t0_sym
-
-    # Collocation coefficients on [0, 1]
-    tau_roots = [0.0, *list(ca.collocation_points(n_cp, scheme))]
-    C, D, B = ca.collocation_coeff(tau_roots[1:])
-    C = np.array(C, dtype=float)  # shape (n_cp + 1, n_cp)
-    D = np.array(D, dtype=float).ravel()  # shape (n_cp + 1,)
-    B = np.array(B, dtype=float).ravel()  # shape (n_cp,)
-
-    # Grid element width: [0, 1] when equations are normalized, else [t0, tf].
-    h_grid = (1.0 / n_e) if problem.normalized else (horizon_sym / n_e)
-    quad_scale = horizon_sym / n_e if problem.normalized else h_grid
-
-    # Allocate state trajectories X[k][r][name] for k in 0..n_e-1, r in 0..n_cp, plus terminal X_end[name].
-    X: list[list[dict[str, Any]]] = []
-    Z: list[list[dict[str, Any]]] = []  # algebraics at collocation points j=1..n_cp
-    U: list[list[dict[str, Any]]] = []  # inputs at collocation points j=1..n_cp
-
-    for k in range(n_e):
-        elem_x: list[dict[str, Any]] = []
-        for r in range(n_cp + 1):
-            if k > 0 and r == 0:
-                # Continuity link created below; allocate mesh state here for k=0 only or every k.
-                pass
-            pt_x: dict[str, Any] = {}
-            for vs in states:
-                pt_x[vs.name] = add_var(f"{vs.name}_{k}_{r}", vs.guess, vs.min, vs.max)
-            elem_x.append(pt_x)
-        X.append(elem_x)
-
-        elem_z: list[dict[str, Any]] = []
-        elem_u: list[dict[str, Any]] = []
-        for j in range(1, n_cp + 1):
-            pt_z = {va.name: add_var(f"{va.name}_{k}_{j}", va.guess, va.min, va.max) for va in algebraics}
-            pt_u = {vu.name: add_var(f"{vu.name}_{k}_{j}", vu.guess, vu.min, vu.max) for vu in inputs}
-            elem_z.append(pt_z)
-            elem_u.append(pt_u)
-        Z.append(elem_z)
-        U.append(elem_u)
-
-    X_end: dict[str, Any] = {
-        vs.name: add_var(f"{vs.name}_end", vs.guess, vs.min, vs.max) for vs in states
-    }
+    def syms(point: dict[str, int]) -> dict[str, Any]:
+        return {name: w_syms[i] for name, i in point.items()}
 
     g_exprs: list[Any] = []
     lbg: list[float] = []
@@ -848,156 +865,260 @@ def solve_collocation(
         lbg.append(lo)
         ubg.append(hi)
 
-    def _eval_equation(eq_el: ET.Element, ev: _Evaluator) -> None:
-        if _local(eq_el.tag) == "FunctionCallEquation":
-            call_el = eq_el.find(_tag(EXP_NS, "FunctionCall"))
-            results = ev.eval_function_call(call_el, ev.env)
-            out_args = eq_el.findall(_tag(EQU_NS, "OutputArgument"))
-            for out_arg, res in zip(out_args, results):
-                if out_arg.find(_tag(EQU_NS, "EmptyOutputArgument")) is None and len(out_arg) > 0:
-                    lhs = ev.eval(out_arg[0])
-                    add_constraint(lhs - res, 0.0, 0.0)
-        else:
-            add_constraint(ev.eval(eq_el), 0.0, 0.0)
+    # Parameters. The values of dependent ones follow from their binding equations.
+    free_index = {vp.name: add_var(vp.name, vp.guess) for vp in free_params}
+    param_env: dict[str, Any] = syms(free_index)
+    strings = {v.name for v in problem.variables.values() if v.var_type == "String"}
+    pending = {
+        name: expr
+        for name, expr in problem.binding_equations.items()
+        if name not in free_index and name not in strings
+    }
+    for vp in fixed_params:
+        if vp.start is not None and vp.name not in pending and vp.name not in strings:
+            param_env[vp.name] = vp.start
+    for name, interval in (("startTime", problem.start_time), ("finalTime", problem.final_time)):
+        if name not in pending:
+            param_env.setdefault(name, interval.value)
 
-    def _apply_symbolic_bounds(point_env: dict[str, Any], vars_at_point: list[FmuxVariable]) -> None:
-        ev = _Evaluator(ca, problem, aliases, env=point_env, der_env={})
-        for var in vars_at_point:
-            if not var.attribute_expressions:
+    param_eval = _Evaluator(ca, problem, aliases, env=param_env, der_env={})
+    progressed = True
+    while pending and progressed:
+        progressed = False
+        for name in list(pending):
+            try:
+                param_env[name] = param_eval.eval(pending[name])
+            except KeyError:
                 continue
-            sym = point_env[var.name]
-            if "max" in var.attribute_expressions:
-                add_constraint(sym - ev.eval(var.attribute_expressions["max"]), -math.inf, 0.0)
-            if "min" in var.attribute_expressions:
-                add_constraint(sym - ev.eval(var.attribute_expressions["min"]), 0.0, math.inf)
+            del pending[name]
+            progressed = True
 
-    # Timed variable lookup for Mayer objective and point constraints.
-    def _env_at_start() -> dict[str, Any]:
+    t0_sym = param_env["startTime"]
+    tf_sym = param_env["finalTime"]
+    horizon_sym = tf_sym - t0_sym
+    horizon_num = _number(ca, horizon_sym)
+    if horizon_num is None:
+        # A free horizon must remain positive.
+        add_constraint(horizon_sym, 1e-6, math.inf)
+    elif horizon_num <= 0:
+        raise ValueError("finalTime must be greater than startTime.")
+
+    # Bounds. The expression of a bound takes precedence over its number, which is the
+    # value at compile time. An alias can have bounds of its own.
+    same_variable: dict[str, list[tuple[FmuxVariable, float]]] = {}
+    for var in problem.variables.values():
+        target, sign = aliases[var.name]
+        same_variable.setdefault(target, []).append((var, sign))
+
+    bounds_cache: dict[str, tuple[float, float, list[Any], list[Any]]] = {}
+
+    def bounds_of(name: str) -> tuple[float, float, list[Any], list[Any]]:
+        if name not in bounds_cache:
+            low, high = -math.inf, math.inf
+            sym_low: list[Any] = []
+            sym_high: list[Any] = []
+            for var, sign in same_variable.get(name, []):
+                for attr, number in (("min", var.min), ("max", var.max)):
+                    expr = var.attribute_expressions.get(attr)
+                    value = param_eval.eval(expr) if expr is not None else number
+                    if value is None:
+                        continue
+                    is_low = (attr == "min") == (sign > 0)
+                    value = sign * value
+                    known = _number(ca, value)
+                    if known is None:
+                        (sym_low if is_low else sym_high).append(value)
+                    elif is_low:
+                        low = max(low, known)
+                    else:
+                        high = min(high, known)
+            bounds_cache[name] = (low, high, sym_low, sym_high)
+        return bounds_cache[name]
+
+    def bound(point: dict[str, int]) -> None:
+        for name, i in point.items():
+            low, high, sym_low, sym_high = bounds_of(name)
+            lbw[i], ubw[i] = low, high
+            for value in sym_low:
+                add_constraint(w_syms[i] - value, 0.0, math.inf)
+            for value in sym_high:
+                add_constraint(w_syms[i] - value, -math.inf, 0.0)
+
+    def new_point(variables: list[FmuxVariable], label: str) -> dict[str, int]:
+        point = {v.name: add_var(f"{v.name}_{label}", v.guess) for v in variables}
+        bound(point)
+        return point
+
+    bound(free_index)
+
+    # Collocation coefficients on [0, 1].
+    tau_roots = [0.0, *[float(t) for t in ca.collocation_points(n_cp, scheme)]]
+    C, D, B = ca.collocation_coeff(tau_roots[1:])
+    C = np.array(C, dtype=float)  # shape (n_cp + 1, n_cp)
+    D = np.array(D, dtype=float).ravel()  # shape (n_cp + 1,)
+    B = np.array(B, dtype=float).ravel()  # shape (n_cp,)
+
+    # In a normalized problem the compiler has written der(x) as der(x)/(finalTime - startTime),
+    # so derivatives are with respect to a time in [0, 1]. The variable time is not rewritten.
+    h_grid = (1.0 / n_e) if problem.normalized else (horizon_sym / n_e)
+
+    # States X[k][r], r = 0 is the start of element k. Algebraics Z and inputs U at
+    # the collocation points only.
+    X = [[new_point(states, f"{k}_{r}") for r in range(n_cp + 1)] for k in range(n_e)]
+    Z = [[new_point(algebraics, f"{k}_{j}") for j in range(1, n_cp + 1)] for k in range(n_e)]
+    U = [[new_point(inputs, f"{k}_{j}") for j in range(1, n_cp + 1)] for k in range(n_e)]
+    X_end = new_point(states, "end")
+
+    def polynomial_input(k: int, tau: float, label: str) -> dict[str, int]:
+        """Inputs at a point of element k that is not a collocation point."""
+        point = new_point(inputs, label)
+        basis = _lagrange_basis(tau_roots[1:], tau)
+        for name, i in point.items():
+            value = sum(basis[j] * w_syms[U[k][j][name]] for j in range(n_cp))
+            add_constraint(w_syms[i] - value, 0.0, 0.0)
+        return point
+
+    def free_derivatives(label: str) -> dict[str, int]:
+        return {f"der({v.name})": add_var(f"der({v.name})_{label}", 0.0) for v in states}
+
+    # The start time, and with Legendre points also the final time, are not collocation
+    # points. The equations determine the derivatives and algebraics there.
+    Z_start = new_point(algebraics, "start")
+    U_start = polynomial_input(0, 0.0, "start")
+    DX_start = free_derivatives("start")
+    if scheme == "radau":
+        Z_end, U_end, DX_end = Z[-1][-1], U[-1][-1], None
+    else:
+        Z_end = new_point(algebraics, "end")
+        U_end = polynomial_input(n_e - 1, 1.0, "end")
+        DX_end = free_derivatives("end")
+
+    def derivatives(k: int, j: int) -> dict[str, Any]:
+        return {
+            f"der({v.name})": sum(C[r, j - 1] * w_syms[X[k][r][v.name]] for r in range(n_cp + 1)) / h_grid
+            for v in states
+        }
+
+    def env_at(*points: dict[str, int], der: dict[str, Any] | None = None) -> dict[str, Any]:
         env = dict(param_env)
-        env.update(X[0][0])
-        env.update(Z[0][0])
-        env.update(U[0][0])
+        for point in points:
+            env.update(syms(point))
+        # A variable can be an alias of a derivative.
+        env.update(der or {})
         return env
 
-    def _env_at_end() -> dict[str, Any]:
-        env = dict(param_env)
-        env.update(X_end)
-        env.update(Z[-1][-1])
-        env.update(U[-1][-1])
-        return env
+    der_start = syms(DX_start)
+    der_end = syms(DX_end) if DX_end is not None else derivatives(n_e - 1, n_cp)
+    env_start = env_at(X[0][0], Z_start, U_start, der=der_start)
+    env_end = env_at(X_end, Z_end, U_end, der=der_end)
 
-    def _timed_lookup(var_name: str, tp_index: int, instant_el: ET.Element | None) -> Any:
+    def time_fraction(tp_index: int, instant_el: ET.Element | None) -> float:
+        """Position of a time point in the interval, from 0 to 1."""
+        if instant_el is not None:
+            instant = param_eval.eval(instant_el)
+        elif tp_index in problem.time_points:
+            instant = problem.time_points[tp_index]
+        else:
+            raise ValueError(f"Time point {tp_index} has no value.")
+        position = (instant - t0_sym) / horizon_sym
+        fraction = _number(ca, position)
+        if fraction is None:
+            # With a free start or final time, only points that move with the interval,
+            # such as finalTime or (startTime + finalTime)/2, stay in the same place.
+            symbols = ca.symvar(position)
+            at = ca.Function("position", symbols, [position])
+            samples = [
+                float(at(*[scale * (1.0 + 0.618 * i) for i in range(len(symbols))]))
+                for scale in (0.7, 1.9, 5.3)
+            ]
+            if max(samples) - min(samples) > 1e-9:
+                raise NotImplementedError(
+                    "A time point must be a fixed fraction of the interval when "
+                    "startTime or finalTime is free."
+                )
+            fraction = samples[0]
+        if not -1e-9 <= fraction <= 1.0 + 1e-9:
+            raise ValueError("A time point is outside the interval from startTime to finalTime.")
+        return min(1.0, max(0.0, fraction))
+
+    def timed_lookup(var_name: str, tp_index: int, instant_el: ET.Element | None) -> Any:
         target, sign = aliases.get(var_name, (var_name, 1.0))
-        chosen_env: dict[str, Any] | None = None
-        if instant_el is not None and _local(instant_el.tag) == "Identifier":
-            inst_name = _qualified_name(instant_el)
-            if inst_name == "finalTime":
-                chosen_env = _env_at_end()
-            elif inst_name == "startTime":
-                chosen_env = _env_at_start()
-
-        if chosen_env is None:
-            t_val = problem.time_points.get(tp_index)
-            t0_ref = 0.0 if problem.normalized else problem.start_time.value
-            tf_ref = 1.0 if problem.normalized else problem.final_time.value
-            if t_val is not None and abs(t_val - tf_ref) <= 1e-9:
-                chosen_env = _env_at_end()
-            elif t_val is not None and abs(t_val - t0_ref) <= 1e-9:
-                chosen_env = _env_at_start()
-            elif t_val is not None and tf_ref > t0_ref:
-                frac = max(0.0, min(1.0, (t_val - t0_ref) / (tf_ref - t0_ref)))
-                k = min(n_e - 1, int(round(frac * n_e)))
-                if k >= n_e or abs(frac - 1.0) <= 1e-9:
-                    chosen_env = _env_at_end()
-                else:
-                    chosen_env = dict(param_env)
-                    chosen_env.update(X[k][0])
-                    chosen_env.update(Z[k][0])
-                    chosen_env.update(U[k][0])
+        fraction = time_fraction(tp_index, instant_el)
+        if fraction <= 1e-9:
+            value = env_start[target]
+        elif fraction >= 1.0 - 1e-9:
+            value = env_end[target]
+        elif target in param_env:
+            value = param_env[target]
+        else:
+            position = fraction * n_e
+            k = max(0, min(n_e - 1, math.ceil(position - 1e-9) - 1))
+            if target in state_names:
+                basis = _lagrange_basis(tau_roots, position - k)
+                points = X[k]
+            elif target in Z_start or target in U_start:
+                basis = _lagrange_basis(tau_roots[1:], position - k)
+                points = Z[k] if target in Z_start else U[k]
             else:
-                chosen_env = _env_at_end()
+                raise NotImplementedError(f"{var_name} at a time point inside the interval.")
+            value = sum(b * w_syms[point[target]] for b, point in zip(basis, points))
+        return -value if sign < 0 else value
 
-        val = chosen_env[target]
-        return -val if sign < 0 else val
+    def add_equation(eq_el: ET.Element, ev: _Evaluator) -> None:
+        if _local(eq_el.tag) != "FunctionCallEquation":
+            add_constraint(ev.eval(eq_el), 0.0, 0.0)
+            return
+        results = ev.eval_function_call(eq_el.find(_tag(EXP_NS, "FunctionCall")), ev.env)
+        for out_arg, res in zip(eq_el.findall(_tag(EQU_NS, "OutputArgument")), results):
+            if out_arg.find(_tag(EQU_NS, "EmptyOutputArgument")) is None and len(out_arg) > 0:
+                lhs, rhs = _flatten(ev.eval(out_arg[0])), _flatten(res)
+                if len(lhs) != len(rhs):
+                    raise ValueError("The result of a function has another size than its left-hand side.")
+                for left, right in zip(lhs, rhs):
+                    add_constraint(left - right, 0.0, 0.0)
 
-    # Initial equations at k=0, r=0.
-    init_env = _env_at_start()
-    init_der: dict[str, Any] = {}
-    for vs in states:
-        init_der[f"der({vs.name})"] = sum(C[r, 0] * X[0][r][vs.name] for r in range(n_cp + 1)) / h_grid
-    init_eval = _Evaluator(
-        ca, problem, aliases, env=init_env, der_env=init_der, time_sym=t0_sym, timed_lookup=_timed_lookup
-    )
+    def add_inequality(c: FmuxConstraint, ev: _Evaluator) -> None:
+        lo, hi = {"eq": (0.0, 0.0), "leq": (-math.inf, 0.0), "geq": (0.0, math.inf)}[c.kind]
+        add_constraint(ev.eval(c.lhs) - ev.eval(c.rhs), lo, hi)
+
+    def impose(env: dict[str, Any], der: dict[str, Any], time: Any) -> _Evaluator:
+        """Add the equations and path constraints at one point."""
+        ev = _Evaluator(ca, problem, aliases, env=env, der_env=der, time_sym=time, timed_lookup=timed_lookup)
+        for eq in problem.dynamic_equations:
+            add_equation(eq, ev)
+        for c in problem.path_constraints:
+            add_inequality(c, ev)
+        return ev
+
+    ev_start = impose(env_start, der_start, t0_sym)
     for eq in problem.initial_equations:
-        _eval_equation(eq, init_eval)
+        add_equation(eq, ev_start)
 
-    # Collocation dynamics, continuity, path constraints, and Lagrange objective.
     lagrange_cost: Any = 0.0
     for k in range(n_e):
         for j in range(1, n_cp + 1):
-            tau_k = (k + tau_roots[j]) / n_e
-            t_kj = tau_k if problem.normalized else (t0_sym + tau_k * horizon_sym)
-
-            pt_env = dict(param_env)
-            pt_env.update(X[k][j])
-            pt_env.update(Z[k][j - 1])
-            pt_env.update(U[k][j - 1])
-
-            der_env = {
-                f"der({vs.name})": sum(C[r, j - 1] * X[k][r][vs.name] for r in range(n_cp + 1)) / h_grid
-                for vs in states
-            }
-            ev = _Evaluator(
-                ca, problem, aliases, env=pt_env, der_env=der_env, time_sym=t_kj, timed_lookup=_timed_lookup
-            )
-
-            for eq in problem.dynamic_equations:
-                _eval_equation(eq, ev)
-
-            for c in problem.path_constraints:
-                diff = ev.eval(c.lhs) - ev.eval(c.rhs)
-                if c.kind == "eq":
-                    add_constraint(diff, 0.0, 0.0)
-                elif c.kind == "leq":
-                    add_constraint(diff, -math.inf, 0.0)
-                elif c.kind == "geq":
-                    add_constraint(diff, 0.0, math.inf)
-
-            _apply_symbolic_bounds(pt_env, [*states, *algebraics, *inputs])
-
+            der = derivatives(k, j)
+            env = env_at(X[k][j], Z[k][j - 1], U[k][j - 1], der=der)
+            ev = impose(env, der, t0_sym + (k + tau_roots[j]) / n_e * horizon_sym)
             if problem.objective_integrand is not None:
-                lagrange_cost = lagrange_cost + quad_scale * B[j - 1] * ev.eval(problem.objective_integrand)
+                weight = horizon_sym / n_e * B[j - 1]
+                lagrange_cost = lagrange_cost + weight * ev.eval(problem.objective_integrand)
 
-        # Element-end continuity
+        # The states are continuous.
         next_x = X[k + 1][0] if k + 1 < n_e else X_end
-        for vs in states:
-            x_end_k = sum(D[r] * X[k][r][vs.name] for r in range(n_cp + 1))
-            add_constraint(next_x[vs.name] - x_end_k, 0.0, 0.0)
+        for v in states:
+            at_end = sum(D[r] * w_syms[X[k][r][v.name]] for r in range(n_cp + 1))
+            add_constraint(w_syms[next_x[v.name]] - at_end, 0.0, 0.0)
 
-    # Symbolic bounds on terminal states and free parameters.
-    _apply_symbolic_bounds(_env_at_end(), states)
-    _apply_symbolic_bounds(param_env, free_params)
+    if DX_end is not None:
+        impose(env_end, der_end, tf_sym)
 
-    # A free horizon must remain strictly positive (finalTime > startTime).
-    if "startTime" in free_param_syms or "finalTime" in free_param_syms:
-        add_constraint(horizon_sym, 1e-6, math.inf)
-
-    # Mayer objective and point constraints.
-    end_eval = _Evaluator(
-        ca, problem, aliases, env=_env_at_end(), der_env={}, time_sym=tf_sym, timed_lookup=_timed_lookup
+    ev_end = _Evaluator(
+        ca, problem, aliases, env=env_end, der_env=der_end, time_sym=tf_sym, timed_lookup=timed_lookup
     )
-    mayer_cost: Any = end_eval.eval(problem.objective) if problem.objective is not None else 0.0
-
+    mayer_cost: Any = ev_end.eval(problem.objective) if problem.objective is not None else 0.0
     for c in problem.point_constraints:
-        diff = end_eval.eval(c.lhs) - end_eval.eval(c.rhs)
-        if c.kind == "eq":
-            add_constraint(diff, 0.0, 0.0)
-        elif c.kind == "leq":
-            add_constraint(diff, -math.inf, 0.0)
-        elif c.kind == "geq":
-            add_constraint(diff, 0.0, math.inf)
-
-    total_cost = mayer_cost + lagrange_cost
+        add_inequality(c, ev_end)
 
     w_vec = ca.vertcat(*w_syms) if w_syms else ca.MX.sym("_dummy", 0)
     g_vec = ca.vertcat(*g_exprs) if g_exprs else ca.MX.zeros(0, 1)
@@ -1012,50 +1133,53 @@ def solve_collocation(
         for key, val in ipopt_options.items():
             opts[key if key.startswith("ipopt.") else f"ipopt.{key}"] = val
 
-    solver = ca.nlpsol("nlp", "ipopt", {"x": w_vec, "f": total_cost, "g": g_vec}, opts)
+    solver = ca.nlpsol("nlp", "ipopt", {"x": w_vec, "f": mayer_cost + lagrange_cost, "g": g_vec}, opts)
     sol = solver(x0=w0, lbx=lbw, ubx=ubw, lbg=lbg, ubg=ubg)
     stats = solver.stats()
-    status = str(stats.get("return_status", "unknown"))
-    success = bool(stats.get("success", False))
-
     w_opt = np.array(sol["x"]).ravel()
-    idx_map = {sym.name(): float(w_opt[i]) for i, sym in enumerate(w_syms)}
 
-    # Extract parameter values
-    param_out: dict[str, float] = {}
-    for vp in free_params:
-        param_out[vp.name] = idx_map[vp.name]
+    # Parameters, including those that depend on free ones.
+    param_out: dict[str, float] = {name: float(w_opt[i]) for name, i in free_index.items()}
     for name, val in param_env.items():
-        if name not in param_out and isinstance(val, (int, float)):
-            param_out[name] = float(val)
+        if name in param_out or isinstance(val, (list, tuple)):
+            continue
+        known = _number(ca, val)
+        if known is None:
+            known = float(ca.Function("parameter", [w_vec], [val])(w_opt))
+        param_out[name] = known
 
-    t0_val = param_out.get("startTime", problem.start_time.value)
-    tf_val = param_out.get("finalTime", problem.final_time.value)
+    t0_val, tf_val = param_out["startTime"], param_out["finalTime"]
+    horizon = tf_val - t0_val
 
-    # Collect collocation mesh times and trajectories (start + every collocation point).
-    times: list[float] = [t0_val]
-    for k in range(n_e):
-        for j in range(1, n_cp + 1):
-            tau_k = (k + tau_roots[j]) / n_e
-            times.append(t0_val + tau_k * (tf_val - t0_val))
-    time_arr = np.array(times, dtype=float)
+    # Trajectories: the start time, every collocation point, and the final time.
+    fractions = [0.0, *[(k + tau_roots[j]) / n_e for k in range(n_e) for j in range(1, n_cp + 1)]]
+    if DX_end is not None:
+        fractions.append(1.0)
+    time_arr = np.array([t0_val + fraction * horizon for fraction in fractions], dtype=float)
+
+    def trajectory(name: str, start: dict[str, int], inner: list[dict[str, int]], end: dict[str, int]) -> Any:
+        points = [start, *inner, *([end] if DX_end is not None else [])]
+        return np.array([w_opt[point[name]] for point in points], dtype=float)
 
     trajectories: dict[str, Any] = {}
-    for vs in states:
-        vals = [idx_map[f"{vs.name}_0_0"]]
+    for v in states:
+        inner = [X[k][j] for k in range(n_e) for j in range(1, n_cp + 1)]
+        trajectories[v.name] = trajectory(v.name, X[0][0], inner, X_end)
+        # With respect to time, also in a normalized problem.
+        der_name = f"der({v.name})"
+        scale = horizon if problem.normalized else 1.0
+        values = [w_opt[DX_start[der_name]] / scale]
         for k in range(n_e):
-            for j in range(1, n_cp + 1):
-                vals.append(idx_map[f"{vs.name}_{k}_{j}"])
-        trajectories[vs.name] = np.array(vals, dtype=float)
+            nodes = np.array([w_opt[X[k][r][v.name]] for r in range(n_cp + 1)])
+            values.extend(nodes @ C[:, j] * n_e / horizon for j in range(n_cp))
+        if DX_end is not None:
+            values.append(w_opt[DX_end[der_name]] / scale)
+        trajectories[der_name] = np.array(values, dtype=float)
+    for variables, start, blocks, end in ((algebraics, Z_start, Z, Z_end), (inputs, U_start, U, U_end)):
+        inner = [point for block in blocks for point in block]
+        for v in variables:
+            trajectories[v.name] = trajectory(v.name, start, inner, end)
 
-    for v in (*algebraics, *inputs):
-        vals = [idx_map[f"{v.name}_0_1"]]
-        for k in range(n_e):
-            for j in range(1, n_cp + 1):
-                vals.append(idx_map[f"{v.name}_{k}_{j}"])
-        trajectories[v.name] = np.array(vals, dtype=float)
-
-    # Populate alias trajectories
     for name, (target, sign) in aliases.items():
         if name not in trajectories and target in trajectories:
             trajectories[name] = sign * trajectories[target]
@@ -1063,8 +1187,8 @@ def solve_collocation(
             param_out[name] = sign * param_out[target]
 
     return OptimizationResult(
-        success=success,
-        status=status,
+        success=bool(stats.get("success", False)),
+        status=str(stats.get("return_status", "unknown")),
         objective=float(sol["f"]),
         time=time_arr,
         trajectories=trajectories,

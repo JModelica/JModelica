@@ -88,6 +88,8 @@ install(DIRECTORY Compiler/ModelicaCBackEnd/templates/ DESTINATION CodeGenTempla
 install(DIRECTORY Compiler/ModelicaFMUXBackEnd/templates/ DESTINATION CodeGenTemplates
         FILES_MATCHING PATTERN "*.tpl")
 install(DIRECTORY XML/ DESTINATION XML FILES_MATCHING PATTERN "*.xsd" PATTERN "LICENSE")
+# The texts that LICENSE and README.md refer to, for the runtime and the compilers.
+install(FILES RuntimeLibrary/LICENSE_CPL RuntimeLibrary/LICENSE_GPL DESTINATION .)
 # lib/beaver-rt.jar, from Maven Central, does not carry the licence it is under.
 install(FILES ThirdParty/Beaver/LICENSE DESTINATION ThirdParty/Beaver)
 install(DIRECTORY ThirdParty/MSL/Modelica ThirdParty/MSL/ModelicaServices

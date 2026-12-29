@@ -59,7 +59,7 @@ These parts of `pyjmi` are included:
 | `pyjmi.log` | Reads what the solvers in an FMU log | numpy |
 | `pyjmi.optimization.dfo` | Minimizes any Python function without derivatives, such as the difference between a simulation and measurements | scipy |
 | `pyjmi.optimization.fmux_casadi` | Reads Optimica FMUX XML and solves dynamic optimization problems by direct collocation with IPOPT | casadi, numpy |
-| `pyjmi.casadi_interface` | Pure-Python CasADi 3 `Model`, `OptimizationProblem`, `transfer_model` and `transfer_optimization_problem` | casadi, numpy |
+| `pyjmi.casadi_interface` | Pure-Python CasADi 3 `Model`, `OptimizationProblem`, `transfer_model` and `transfer_optimization_problem`. `optimize()` takes changed parameters and attributes into account, but refuses a changed objective, equation or constraint | casadi, numpy |
 | `pyjmi.linearization` | Analytical DAE linearization (`linearize_dae_with_point`, `linearize_dae_with_simresult`) with CasADi 3 | casadi, numpy |
 | `pyjmi.optimization.polynomial` | Radau, Gauss and Lobatto collocation polynomials | numpy, scipy |
 | `pyjmi.ukf` | State estimation with an unscented Kalman filter | PyFMI |

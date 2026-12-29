@@ -214,7 +214,7 @@ jobs:
             `pyjmi.ukf` (needs PyFMI), and Optimica support on CasADi 3
             (`pymodelica.compile_fmux`, `pyjmi.optimization.fmux_casadi`,
             `pyjmi.casadi_interface`, `pyjmi.linearization`,
-            `pyjmi.optimization.polynomial`; install with `pip install casadi numpy`).
+            `pyjmi.optimization.polynomial`; install with `pip install casadi numpy scipy`).
 
             **Not packaged yet:** legacy `casadi_collocation` / MPC / MHE / grey-box wrappers.
 

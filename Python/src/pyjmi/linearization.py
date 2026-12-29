@@ -346,8 +346,8 @@ def linearize_dae_with_simresult(optProblem, t0, sim_result):
             Variable trajectory data use to determine the reference point 
             around which the linearization is done 
             
-            Type: None or pyjmi.common.io.ResultDymolaTextual or
-                  pyjmi.common.algorithm_drivers.JMResultBase
+            Type: pyjmi.optimization.fmux_casadi.OptimizationResult, or a
+                  result of PyFMI
             
         t0 -- 
             Time for which the linearization is done.
@@ -490,14 +490,26 @@ def linearize_dae_with_simresult(optProblem, t0, sim_result):
     dF_dp = casadi.Function("dF_dp", fcn_inputs, [casadi.jacobian(DAE, mvar_struct["p_opt"])])
     
     # Compute reference point for the linearization [t0, dotx0, x0, w0, u0, p0]
-    from pyjmi.common.core import TrajectoryLinearInterpolation
-    import pyjmi.common.io
-    var_not_found = (pyjmi.common.io.VariableNotFoundError,)
-    try:
+    from pyjmi.optimization.fmux_casadi import OptimizationResult
+    if isinstance(sim_result, OptimizationResult):
+        if getattr(optProblem, "getNormalizedTimeFlag", lambda: False)():
+            raise NotImplementedError(
+                "Linearization of a problem with a free start or final time.")
+        var_not_found = (KeyError,)
+
+        def variable_data(name):
+            values = N.atleast_1d(sim_result[name])
+            return (sim_result.time if len(values) > 1 else N.array([0.])), values
+    else:
+        # The results of PyFMI. pyjmi.common is the module of PyFMI.
+        import pyjmi.common.io
         import pyfmi.common.io
-        var_not_found = (pyfmi.common.io.VariableNotFoundError, pyjmi.common.io.VariableNotFoundError)
-    except ImportError:
-        pass
+        var_not_found = (pyfmi.common.io.VariableNotFoundError,
+                         pyjmi.common.io.VariableNotFoundError)
+
+        def variable_data(name):
+            data = sim_result.result_data.get_variable_data(name)
+            return N.atleast_1d(data.t), N.ravel(data.x)
 
     RefPoint=dict()
     var_kinds = ["dx","x", "w", "u", "p_opt"]
@@ -507,20 +519,16 @@ def linearize_dae_with_simresult(optProblem, t0, sim_result):
         for var in mvar_vectors[vt]:
             name = var.getName()
             try:
-                data = sim_result.result_data.get_variable_data(name)
+                abscissae, ordinates = variable_data(name)
             except var_not_found:
                 print("Warning: Could not find initial " +
                       "trajectory for variable " + name +
                       ". Using initialGuess attribute value " +
                       "instead.")
-                ordinates = N.array([[
-                    optProblem.get_attr(var, "initialGuess")]])
-                abscissae = N.array([0])
-            else:
-                abscissae = data.t
-                ordinates = data.x.reshape([-1, 1])
-            traj[var] = TrajectoryLinearInterpolation(
-                abscissae, ordinates)
+                ordinates = N.array([optProblem.get_attr(var, "initialGuess")])
+                abscissae = N.array([0.])
+            # Constant if there is one point only.
+            traj[var] = (abscissae[:len(ordinates)], ordinates)
             
     RefPoint["time"] = t0 
     
@@ -528,7 +536,7 @@ def linearize_dae_with_simresult(optProblem, t0, sim_result):
     for vk in var_kinds: 
         RefPoint[vk] = N.zeros(n_var[vk])
         for j in range(len(mvar_vectors[vk])):
-            RefPoint[vk][j] = traj[mvar_vectors[vk][j]].eval(t0)[0][0]
+            RefPoint[vk][j] = N.interp(t0, *traj[mvar_vectors[vk][j]])
     
     # Evaluate residual and Jacobians
     eval_args = [RefPoint[vt] for vt in ["time", "dx", "x", "w", "u", "p_opt"]]
